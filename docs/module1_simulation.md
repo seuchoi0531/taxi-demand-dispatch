@@ -150,3 +150,15 @@ python -m pytest tests/module1 tests/contracts/test_module4_commands.py tests/in
 ```
 
 전체 Module 1→2→3→4 비교 실행기와 보고서는 이번 실행 경계 구현에 포함하지 않는다.
+
+## 신호등과 어린이보호구역 시연
+
+```bash
+python -m module1_simulation --config configs/module1_traffic_demo.toml --scenario tests/fixtures/module1_calls.json
+python -m module1_simulation --config configs/module1_traffic_demo.toml --scenario tests/fixtures/module1_calls.json --headless --steps 1200 --events
+```
+
+- 신호등은 교차로 `[1, 1]`에 있고 시뮬레이션 시작 시점부터 빨간불 8초와 초록불 8초를 반복합니다. 네 방향에 같은 신호를 적용합니다. 택시는 해당 교차로에서 다음 구간으로 출발하기 전에 빨간불이 끝날 때까지 기다립니다.
+- 어린이보호구역은 `[1, 1]`과 `[2, 1]` 사이의 주황색 도로 구간입니다. 양방향 제한속도는 시연용 2 m/s이며, 택시의 기본 속도가 더 느리면 기본 속도로 이동합니다.
+- 신호 대기는 해당 운행 단계(픽업, 탑승 운행, 재배치)의 시간에 포함됩니다. 대기를 시작하면 `signal_wait_started` 이벤트에 예상 대기 시간을 남깁니다. 경로와 배차 후보 비교는 기존 도로 거리 기준입니다.
+- 기존 설정은 교통 조건 없이 실행됩니다. 설정에 `[traffic_signal]` 또는 `[school_zone]`을 넣으면 각 조건을 독립적으로 켤 수 있습니다.

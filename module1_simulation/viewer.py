@@ -51,6 +51,8 @@ def _format_event(event):
         return f"{time} PICKUP {call} by {taxi}"
     if name == "dropoff_completed":
         return f"{time} DROPOFF {call} by {taxi}"
+    if name == "signal_wait_started":
+        return f"{time} RED LIGHT {taxi} ({details['wait_seconds']:.1f}s)"
     if name == "reposition_started":
         return f"{time} REPOSITION {taxi} -> {details['destination']}"
     if name == "reposition_completed":
@@ -261,6 +263,18 @@ class CityApp(ShowBase):
                               (0.12, size * 0.08, 0.025), (1, 1, 1, 1))
                     self._box(city, (along, coordinate, 0.1),
                               (size * 0.08, 0.12, 0.025), (1, 1, 1, 1))
+        zone = self.simulation.config.school_zone
+        if zone is not None:
+            x, y = ((a + b) * size / 2 for a, b in zip(zone.start, zone.end))
+            length, width = size - road, road * 0.9
+            footprint = (length, width) if zone.start[0] != zone.end[0] else (width, length)
+            self._box(city, (x, y, 0.14), (*footprint, 0.04), (0.96, 0.68, 0.31, 1))
+        self._signal_lamp = None
+        signal = self.simulation.config.traffic_signal
+        if signal is not None:
+            x, y = (coordinate * size + road * 0.6 for coordinate in signal.intersection)
+            self._box(city, (x, y, 1.8), (0.24, 0.24, 3.6), (0.24, 0.26, 0.28, 1))
+            self._signal_lamp = self._box(city, (x, y, 3.7), (0.85, 0.85, 0.85), (1, 0, 0, 1))
         for row in range(3):
             for col in range(3):
                 x, y = (col + 0.5) * size, (row + 0.5) * size
@@ -363,6 +377,10 @@ class CityApp(ShowBase):
         self.refresh()
 
     def refresh(self) -> None:
+        if self._signal_lamp is not None:
+            signal = self.simulation.config.traffic_signal
+            red = signal.wait_seconds(self.simulation.time_seconds) > 1e-12
+            self._signal_lamp.setColor(*((0.95, 0.12, 0.12, 1) if red else (0.15, 0.82, 0.3, 1)))
         taxis = self.simulation.snapshot()
         passengers = self.simulation.passenger_snapshots()
         colors = {"idle": (1, 0.82, 0.3, 1), "to_pickup": (0.25, 0.55, 1, 1),
@@ -399,7 +417,7 @@ class CityApp(ShowBase):
         self._active_calls.setText("\n".join(active_lines))
         relevant_events = {
             "call_created", "assigned", "pickup_completed", "dropoff_completed",
-            "reposition_started", "reposition_completed",
+            "reposition_started", "reposition_completed", "signal_wait_started",
         }
         events = [
             event for event in self.simulation.events()

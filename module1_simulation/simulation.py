@@ -67,6 +67,8 @@ class _Taxi:
     call_id: str | None = None
     heading_degrees: float = 0
     route: deque = field(default_factory=deque)
+    on_segment: bool = False
+    waiting_at_signal: bool = False
     distance_m: float = 0
     empty_distance_m: float = 0
     reposition_destination: tuple[int, int] | None = None
@@ -280,27 +282,53 @@ class Simulation:
         elapsed = 0.0
         time_fields = {"to_pickup": "pickup_seconds", "occupied": "occupied_seconds",
                        "repositioning": "reposition_seconds"}
+        signal = self.config.traffic_signal
+        zone = self.config.school_zone
         while budget > 0:
             if taxi.state == "idle":
                 taxi.times["idle_seconds"] += budget
                 return
             if not taxi.route:
                 raise RuntimeError(f"moving taxi without route: {taxi.taxi_id}")
+            time_field = time_fields[taxi.state]
+            if signal is not None and not taxi.on_segment and taxi.current_node == signal.intersection:
+                time = start + elapsed
+                wait = signal.wait_seconds(time)
+                if wait > 1e-12:
+                    if not taxi.waiting_at_signal:
+                        self._record("signal_wait_started", time, taxi.taxi_id, taxi.call_id,
+                                     intersection=list(signal.intersection), wait_seconds=wait)
+                        taxi.waiting_at_signal = True
+                    duration = min(wait, budget)
+                    taxi.times[time_field] += duration
+                    elapsed += duration
+                    budget -= duration
+                    if budget <= 0:
+                        return
+
+            taxi.waiting_at_signal = False
             end = taxi.route[0]
+            speed = taxi.speed_mps
+            if zone is not None and (
+                (taxi.current_node, end) == (zone.start, zone.end)
+                or (taxi.current_node, end) == (zone.end, zone.start)
+            ):
+                speed = min(speed, zone.speed_limit_mps)
             x, y = (n * self.config.block_size_m for n in end)
             dx, dy = x - taxi.x_m, y - taxi.y_m
             distance = math.hypot(dx, dy)
-            needed = distance / taxi.speed_mps
+            needed = distance / speed
             arrived = needed <= budget + 1e-12
             duration = min(needed, budget) if arrived else budget
-            travel = distance if arrived else duration * taxi.speed_mps
-            taxi.times[time_fields[taxi.state]] += duration
+            travel = distance if arrived else duration * speed
+            taxi.times[time_field] += duration
             taxi.distance_m += travel
             if taxi.state != "occupied":
                 taxi.empty_distance_m += travel
             taxi.heading_degrees = math.degrees(math.atan2(-dx, dy))
             elapsed += duration
             budget = max(0.0, budget - duration)
+            taxi.on_segment = not arrived
             if arrived:
                 taxi.x_m, taxi.y_m = x, y
                 taxi.current_node = end

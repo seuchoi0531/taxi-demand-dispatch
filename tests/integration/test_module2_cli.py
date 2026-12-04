@@ -5,6 +5,7 @@ import subprocess
 import sys
 
 from module1_simulation import Simulation, load_calls, load_config
+from module2_preprocessing import build_simulation_features
 
 
 def test_generate_and_replay_cli(tmp_path):
@@ -21,6 +22,38 @@ def test_generate_and_replay_cli(tmp_path):
     rejected = subprocess.run(command, capture_output=True, text=True)
     assert rejected.returncode != 0
     assert output.read_bytes() == original
+
+
+def test_scenario_uses_target_simulation_tick(tmp_path):
+    from pathlib import Path
+
+    settings = tmp_path / "scenario.toml"
+    scenario_config = "seed = 42\ncall_count = 2\nstart_seconds = 3599\ninterval_seconds = 1\n"
+    settings.write_text(scenario_config, encoding="utf-8")
+    simulation_settings = tmp_path / "simulation.toml"
+    original = Path("configs/module1_demo.toml").read_text(encoding="utf-8")
+    simulation_settings.write_text(original.replace("tick_seconds = 0.05", "tick_seconds = 1.0"),
+                                   encoding="utf-8")
+    output = tmp_path / "calls.json"
+    command = [sys.executable, "-m", "module2_preprocessing", "--config", str(settings),
+               "--simulation-config", str(simulation_settings), "--output", str(output)]
+
+    created = subprocess.run(command, capture_output=True, text=True)
+    assert created.returncode == 0, created.stderr
+    simulation = Simulation(load_config(simulation_settings), load_calls(output))
+    simulation.advance(3600)
+    observation = simulation.observe()
+    assert len(observation["passengers"]) == 2
+    rows = build_simulation_features(observation, complete_since_seconds=0,
+                                     coverage_evidence="Both synthetic calls are observed")
+    assert sum(row["lag_1"] for row in rows) == 1
+
+    output.unlink()
+    settings.write_text(scenario_config + "tick_seconds = 0.05\n", encoding="utf-8")
+    rejected = subprocess.run(command, capture_output=True, text=True)
+    assert rejected.returncode != 0
+    assert "scenario and Module 1 configuration must match" in rejected.stderr
+    assert not output.exists()
 
 
 def test_dataset_cli_uses_explicit_coverage_and_provenance(tmp_path):

@@ -16,14 +16,28 @@ def main() -> None:
         return
     parser = argparse.ArgumentParser(description="Module 2 synthetic call scenario")
     parser.add_argument("--config", required=True)
+    parser.add_argument("--simulation-config", type=Path,
+                        help="Read tick_seconds from the target Module 1 TOML")
     parser.add_argument("--output", required=True)
     args = parser.parse_args()
     try:
         with Path(args.config).open("rb") as source:
             settings = tomllib.load(source)
-        required = {"seed", "call_count", "start_seconds", "interval_seconds", "tick_seconds"}
-        if set(settings) != required:
-            raise ValueError(f"configuration: expected exactly {sorted(required)}")
+        required = {"seed", "call_count", "start_seconds", "interval_seconds"}
+        if args.simulation_config is None:
+            required.add("tick_seconds")
+        if not required <= settings.keys() <= required | {"tick_seconds"}:
+            raise ValueError(f"configuration: expected {sorted(required)} with no unknown fields")
+        if args.simulation_config is not None:
+            from module1_simulation import load_config
+
+            tick_seconds = load_config(args.simulation_config).tick_seconds
+            if "tick_seconds" in settings and (
+                type(settings["tick_seconds"]) not in (int, float)
+                or settings["tick_seconds"] != tick_seconds
+            ):
+                raise ValueError("tick_seconds: scenario and Module 1 configuration must match")
+            settings["tick_seconds"] = tick_seconds
         scenario = generate_scenario(**settings)
         serialized = json.dumps(scenario, indent=2, allow_nan=False) + "\n"
         output = Path(args.output)

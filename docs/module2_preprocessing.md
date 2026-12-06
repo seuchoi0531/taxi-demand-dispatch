@@ -9,14 +9,18 @@
 저장소 루트에서 Python 3.13으로 실행한다. 추가 의존성은 없다.
 
 ```powershell
-.\.venv\Scripts\python.exe -m module2_preprocessing --config configs/module2_scenario.toml --output data/generated/module2_calls.json
-.\.venv\Scripts\python.exe -m module1_simulation --scenario data/generated/module2_calls.json
+.\.venv\Scripts\python.exe -m module2_preprocessing --config configs/module2_scenario.toml --simulation-config configs/module1_demo.toml --output data/generated/module2_calls.json
+.\.venv\Scripts\python.exe -m module1_simulation --config configs/module1_demo.toml --scenario data/generated/module2_calls.json
 .\.venv\Scripts\python.exe -m pytest
 ```
 
 `data/generated/`는 Git에서 제외한다. 출력 파일이 이미 있으면 덮어쓰지 않고 실패한다.
 생성 파일은 Module 1이 읽는 호출 JSON이며 메타데이터 필드를 추가하지 않는다.
 재현 시 사용한 TOML 설정과 코드 버전을 함께 보존해야 한다.
+
+`--simulation-config`를 지정하면 Module 1 공개 설정 로더에서 `tick_seconds`를 읽는다.
+이 경우 생성 설정의 `tick_seconds`는 생략할 수 있으며, 둘 다 지정하면 값이 같아야 한다.
+시나리오를 재생할 때도 같은 Module 1 설정 파일을 사용한다.
 
 `generate_scenario(*, seed, call_count, start_seconds, interval_seconds, tick_seconds)`를
 패키지의 공개 진입점으로 제공한다. 모든 인자는 필수다.

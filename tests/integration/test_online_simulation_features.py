@@ -58,6 +58,18 @@ def test_empty_complete_simulation_and_insufficient_confirmed_history():
         features(sim.observe(), evidence="")
 
 
+def test_simulation_can_emit_complete_twelve_lag_features():
+    rows = build_simulation_features(
+        simulation().observe(),
+        complete_since_seconds=0,
+        coverage_evidence="Complete full-lag integration fixture.",
+        full_lags=True,
+    )
+
+    assert all(f"lag_{lag}" in rows[0] for lag in range(1, 13))
+    assert [rows[0][f"lag_{lag}"] for lag in range(1, 13)] == [1] * 12
+
+
 @pytest.mark.parametrize("defect", ["future", "missing_field", "time", "version"])
 def test_observation_errors_are_not_hidden(defect):
     observation = simulation().observe()

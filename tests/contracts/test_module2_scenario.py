@@ -64,3 +64,17 @@ def test_training_row_schema_and_module1_zone_compatibility():
                     assert value >= rule["minimum"]
                     if "multipleOf" in rule:
                         assert value % rule["multipleOf"] == 0
+
+
+def test_full_lag_training_row_schema_matches_extended_dataset():
+    from pathlib import Path
+    from module2_preprocessing.dataset import FULL_COLUMNS
+
+    schema = json.loads(
+        Path(
+            "docs/contracts/module2_training_row_full_lags.schema.json"
+        ).read_text(encoding="utf-8")
+    )
+
+    assert set(schema["required"]) == set(FULL_COLUMNS) == set(schema["properties"])
+    assert schema["additionalProperties"] is False

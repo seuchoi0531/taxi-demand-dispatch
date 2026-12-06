@@ -218,12 +218,15 @@ Module 1 내부 dataclass는 런타임 구현이며 다른 모듈이 내부 파�
   제외 후 실제 행 비율은 70:15:15와 다를 수 있다.
 - `train.csv`, `validation.csv`, `test.csv` 열 순서는
   `prediction_time_seconds,zone_id,source_kind,lag_1,lag_2,lag_3,lag_6,lag_12,rolling_mean_3,rolling_mean_6,rolling_mean_12,target_1,target_2,target_3,target_4,target_5,target_6`이다.
+  `full_lags=true`인 확장 출력은 같은 위치의 lag 열을 `lag_1`~`lag_12` 연속 열로 바꾼다.
+  기본값은 기존 5개 lag 출력이며 `report.json`의 `lag_intervals`에 실제 형상을 기록한다.
   시각·lag·타깃은 0 이상 정수, 평균은 유한한 0 이상 수다. 학습 CSV에는 결측 행을 넣지 않는다.
   시각, 구역 순으로 정렬한다. `source_kind`는 출처 표시이며 학습 피처가 아니다.
 - `aggregates.csv`는 `interval_start_seconds,zone_id,is_complete,demand`를 담는다.
   누락 demand는 빈 칸, 실제 0건은 0이다. `report.json`은 출처·근거·설정·분할 경계·제외 건수·품질 경고를 기록한다.
-- 향후 JSON 전송용 학습 행의 구조는 `docs/contracts/module2_training_row.schema.json`이다.
-  CSV와 동일한 필드를 JSON 수치형으로 표현한다. 온라인 추론 계약은 아래 인계 기준을 따른다.
+- 향후 JSON 전송용 기본 학습 행은 `docs/contracts/module2_training_row.schema.json`, 전체 lag
+  행은 `docs/contracts/module2_training_row_full_lags.schema.json`이다. CSV와 동일한 필드를
+  JSON 수치형으로 표현한다. 온라인 추론 계약은 아래 인계 기준을 따른다.
 - 공개 API: `from module2_preprocessing import aggregate_calls, build_dataset, write_dataset, write_coverage_template`.
   Module 3 기준 예측기는 같은 열 순서와 값 제약을 검증하여 CSV를 소비한다.
 
@@ -250,6 +253,9 @@ rows = build_inference_features(
 - `source_kind`는 `real` 또는 `synthetic`이며 피처로 사용하지 않고 출처만 기록한다.
 - 반환값은 시각과 구역 순으로 정렬한 정확히 9개 행이다. 각 행은 7절
   `train.csv`에서 `target_1`~`target_6`을 제거한 필드만 가진다.
+- `full_lags=true`를 명시하면 기본 5개 lag 대신 관측된 `lag_1`~`lag_12`를 모두 반환한다.
+  누락값을 보간하거나 기존 lag에서 추측하지 않는다. Damped Holt와 전체 lag로 학습한
+  artifact의 온라인 입력은 이 형상을 사용한다.
 - 파일을 쓰거나 미래 타깃을 계산하지 않는다. 같은 입력은 같은 행을 반환한다.
 - 호출이 없는 완료 구간은 0이고 미완료 구간은 오류다. `lag_1`은 `[t-300,t)`,
   `lag_12`는 `[t-3600,t-3300)`이며 rolling mean 의미는 7절과 같다.
@@ -264,7 +270,7 @@ tick 인자가 없는 온라인 API는 유한한 0 이상 호출 시각을 받�
 
 ### 합성 시뮬레이션 관측 연결
 
-- 공개 `build_simulation_features(observation, *, complete_since_seconds, coverage_evidence)`는
+- 공개 `build_simulation_features(observation, *, complete_since_seconds, coverage_evidence, full_lags=False)`는
   Module 1 `observe()`의 누적 호출 이력을 온라인 피처로 연결한다. 합성 시뮬레이션 전용이다.
 - 호출이 없다는 이유로 완료를 추정하지 않는다. 호출 누락 없이 관측됐음을 확인한 시작 시각
   `complete_since_seconds`(0 이상 300초 배수 정수)와 비어 있지 않은 근거를 호출자가 명시한다.
@@ -299,6 +305,26 @@ Module 3의 첫 기준 예측기와 Module 4의 후속 소비자가 공유할 �
   baseline을 실행할 수 있으며 비교 보고서에서는 두 결과를 함께 기록한다.
 - 공개 API는 `from module3_prediction import evaluate, load_rows, predict, write_json, write_html_report`이다.
 
+### 확장 예측 출력 — `module3-forecast-0.2`
+
+`0.2`는 기존 필드와 시간·구역·수요 의미를 변경하지 않고 학습 모델 식별자를 추가한
+확장 계약이다. 실행 가능한 JSON 구조는
+`docs/contracts/module3_forecast_v0_2.schema.json`을 따른다.
+
+- `model`은 `rolling-mean-12`, `recent-trend`, `damped-holt`,
+  `poisson-regression`, `hist-gradient-boosting-poisson` 중 하나다.
+- `predictions`는 기존과 같이 H1~H6의 유한한 0 이상 비누적 수요를 순서대로 담는다.
+- 학습 모델은 모든 구역이 공유하는 horizon별 direct model 6개를 사용하며,
+  호출자가 명시한 artifact를 로드해야 한다. 자동으로 최신 artifact를 선택하지 않는다.
+- `source_kind`, 시나리오 종류·ID, seed와 `prediction_time_seconds`는 모델 식별·정렬·평가
+  메타데이터이며 학습 피처로 사용하지 않는다. `zone_id`는 구역 효과를 위한 피처로 사용한다.
+- Damped Holt는 예측 시점 직전의 연속된 12개 구역 수요가 모두 있어야 한다.
+  일부 lag와 rolling mean으로 누락된 구간을 추측하거나 보간하지 않는다.
+- 기존 `0.1` 기준 예측 경로는 재현을 위해 유지한다. Module 4는 전환 기간에 두 버전을
+  모두 받을 수 있지만 한 계획에 서로 다른 버전이나 모델을 섞어서는 안 된다.
+- 공개 학습 API와 artifact 형식은 Module 3 문서에서 정의하며 artifact 자체를 Module 4에
+  전달하지 않는다. Module 4는 이 예측 JSON만 소비한다.
+
 ## 9. Module 4 배차·재배치 결정 — 임시 `0.1`
 
 Module 4는 Module 1의 `observe()` 결과와 선택적으로 Module 3의 9개 구역 예측을 받아
@@ -311,9 +337,10 @@ plan = build_plan(observation, block_size_m=20.0, forecasts=forecasts)
 
 - `observation`은 6절의 Module 1 `observe()` 결과다. 발생하지 않은 미래 호출은 없어야 한다.
 - `block_size_m`은 Module 1 실행 설정과 같은 유한한 양수이며 숨은 기본값을 사용하지 않는다.
-- `forecasts`를 생략하면 기준 배차만 수행한다. 전달하면 8절 형식으로 같은 모델과
-  `prediction_time_seconds`를 사용하는 9개 구역 예측이 정확히 하나씩 있어야 한다.
-- 예측 시각은 관측 시각과 같아야 한다. 재배치에는 horizon 1의 향후 5분 수요만 사용한다.
+- `forecasts`를 생략하면 기준 배차만 수행한다. 전달하면 8절의 `0.1` 또는 `0.2` 형식으로
+  같은 계약 버전·모델·`prediction_time_seconds`를 사용하는 9개 구역 예측이 정확히 하나씩 있어야 한다.
+- 예측 시각은 관측 시각과 같아야 한다. `forecast-surplus-*` 재배치는 horizon 1의 향후
+  5분 수요를 사용하고, `forecast-mpc-weighted-min-cost-flow`는 H1~H6 전체를 사용한다.
 - 반환값은 아래 필드를 정확히 가진다. `commands`만 Module 1 실행 입력이며
   `decisions`는 선택 근거 기록이다.
 
@@ -370,3 +397,42 @@ Module 1은 다음 동작을 구현하며 Module 1·계약·통합 테스트로 
 - `idle_seconds + pickup_seconds + occupied_seconds + reposition_seconds`는 관측 기간과 같다.
 
 Module 4 명령을 변환 없이 실행하고 이동·이벤트·측정을 계약·통합 테스트로 검증한다.
+
+### 확장 계획 출력 — `module4-plan-0.2`
+
+`0.2`는 기존 명령·결정 필드의 의미를 유지하면서 배차와 재배치 전략을 독립적으로
+선택할 수 있게 확장한 계약이다. 공개 진입점은 기존과 같은 `build_plan()`이며 다음
+키워드 인자를 추가한다.
+
+- `dispatch_strategy`: `nearest-idle` 또는 `global-min-cost`
+- `reposition_strategy`: `none`, `forecast-surplus-greedy`,
+  `forecast-surplus-min-cost-flow` 또는 `forecast-mpc-weighted-min-cost-flow`
+- `cost_provider`: 선택적인 이동 비용 함수. `(taxi, destination, block_size_m)`을 받아
+  유한한 0 이상 비용을 반환한다. `None`은 도달 불가능한 경로를 뜻한다.
+
+전략 인자를 생략하면 기존 호환 동작을 유지한다. 예측이 없으면 `nearest-idle`과 `none`,
+예측이 있으면 `nearest-idle`과 `forecast-surplus-greedy`를 사용하며 두 경우 모두 기존
+`module4-plan-0.1` 정책 식별자를 반환한다. 새 전략 조합은 `module4-plan-0.2`를 반환한다.
+
+`global-min-cost`는 현재 idle 택시 수만큼 FIFO 순서가 앞선 waiting 호출을 먼저 선택하고,
+선택된 호출 전체의 픽업 비용 합이 최소가 되도록 일대일 배정한다. 따라서 뒤 호출이 앞
+호출을 제치지 않는다. 총비용 동률은 정렬된 `call_id`와 `taxi_id` 순서로 결정한다.
+
+`forecast-surplus-min-cost-flow`는 기존과 같은 H1 수요 올림값으로 구역별 공급과 부족량을
+계산한 뒤, 공급 한도와 부족 한도 안에서 가능한 최대 대수를 이동하면서 총 이동 비용을
+최소화한다. 도달 불가능한 간선은 흐름에서 제외한다. `none`은 예측을 검증할 수 있지만
+재배치 명령을 만들지 않는다.
+
+`forecast-mpc-weighted-min-cost-flow`는 H1~H6 수요에 각각 `6:5:4:3:2:1` 가중치를 적용한
+구역별 가중 평균 수요를 만든 뒤 같은 최소비용 흐름을 사용한다. 이 계획은 30분의 모든 예측
+구간을 반영하지만 현재 경계의 첫 재배치 명령만 실행하는 receding-horizon 방식이다. 완전한
+차량 동역학·미래 공급 상태를 시간축 제약으로 푸는 최적화가 아니므로 문서에서는
+`MPC-style` 정책으로 구분한다. 예측 없이 forecast 재배치 전략을 요청하면 오류다.
+
+`build_plan()` 자체는 시간을 진행하거나 다음 계획을 예약하지 않는다. 실험 실행기는 현재
+관측만 forecast provider에 넘기고 300초마다 예측과 계획을 새로 만들며, 그 사이에는 새로
+발생한 waiting 호출의 배차만 계산한다. 따라서 원래 H2를 5분 뒤 H1처럼 재사용하지 않고
+새 경계에서 완료된 과거 정보로 H1~H6을 다시 예측한다.
+
+기본 비용은 장애물이 없는 현재 3×3 도로의 Manhattan 거리다. 비용 제공자가 있는 경우
+배차와 재배치가 모두 같은 비용을 사용한다. 유한하지 않거나 음수인 사용자 비용은 오류다.

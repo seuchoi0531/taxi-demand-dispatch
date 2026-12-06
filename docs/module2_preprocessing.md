@@ -50,6 +50,9 @@ Module 1 호출 JSON을 변경하지 않으며 새 라이브러리를 사용하�
 .\.venv\Scripts\python.exe -m module2_preprocessing dataset --calls data/generated/calls.json --coverage data/generated/coverage.csv --start-seconds 0 --end-seconds 86400 --tick-seconds 0.05 --source-kind synthetic --coverage-evidence "완료를 확인한 생성 실행 기록 또는 수집 로그 위치" --output data/generated/training
 ```
 
+Module 4의 전체 모델 비교처럼 `damped-holt`까지 사용할 데이터는 같은 명령에
+`--full-lags`를 추가한다. 이 경우 CSV가 추측값 없이 `lag_1`~`lag_12` 전체를 포함한다.
+
 실제 호출에는 `--source-kind real`을 명시한다. 한 실행에서 실제·합성 데이터를 혼합하지 않는다.
 근거 문자열을 필수로 저장하지만 외부 수집 로그의 진위까지 자동 검증하지는 않는다.
 기존 출력 디렉터리는 덮어쓰지 않는다. 출력은 분할 CSV 3개, 집계 CSV,
@@ -75,7 +78,7 @@ from module2_preprocessing import build_inference_features
 
 rows = build_inference_features(
     observed_calls, coverage,
-    prediction_time_seconds=3600, source_kind="synthetic",
+    prediction_time_seconds=3600, source_kind="synthetic", full_lags=True,
 )
 from module3_prediction import predict
 forecasts = [predict(row) for row in rows]
@@ -85,6 +88,7 @@ forecasts = [predict(row) for row in rows]
 파일 생성이나 타깃 계산은 하지 않는다. coverage의 완료 시점이 예측 시각까지임은
 입력 제공자가 확인해야 한다.
 계약 테스트는 저장소에 포함된 Module 3의 공개 `predict()`를 직접 호출한다.
+`full_lags=False`는 기존 5개 lag 형상을 유지하고, `True`는 전체 12개 관측 lag를 반환한다.
 최초 PR #4 head의 소비자 파일로 수행한 임시 검증을 최신 develop의 실제 소비자 검증으로 대체했다.
 추가 환경 변수나 생성 파일 없이 `python -m pytest`로 실행한다.
 

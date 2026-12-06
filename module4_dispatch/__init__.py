@@ -1,5 +1,15 @@
 """Deterministic dispatch and forecast-based repositioning decisions."""
 
-from .policy import build_plan
+from .policy import (
+    DISPATCH_STRATEGIES,
+    MPC_HORIZON_WEIGHTS,
+    REPOSITION_STRATEGIES,
+    build_plan,
+)
 
-__all__ = ["build_plan"]
+__all__ = [
+    "DISPATCH_STRATEGIES",
+    "MPC_HORIZON_WEIGHTS",
+    "REPOSITION_STRATEGIES",
+    "build_plan",
+]

@@ -8,8 +8,12 @@ from pathlib import Path
 
 from module1_simulation import Simulation, load_config
 from module2_preprocessing import build_simulation_features
-from module3_prediction import predict
-from module4_dispatch import build_plan
+from module3_prediction import load_artifact, predict
+from module4_dispatch import (
+    DISPATCH_STRATEGIES,
+    REPOSITION_STRATEGIES,
+    build_plan,
+)
 from scripts.visualize_end_to_end import (
     HISTORY_INTERVALS,
     HISTORY_INTERVAL_SECONDS,
@@ -23,11 +27,19 @@ from scripts.visualize_end_to_end import (
 EVALUATION_END_SECONDS = LIVE_START_SECONDS + 200
 
 
-def _apply_plan(simulation, *, forecasts=None):
+def _apply_plan(
+    simulation,
+    *,
+    forecasts=None,
+    dispatch_strategy=None,
+    reposition_strategy=None,
+):
     plan = build_plan(
         simulation.observe(),
         block_size_m=simulation.config.block_size_m,
         forecasts=forecasts,
+        dispatch_strategy=dispatch_strategy,
+        reposition_strategy=reposition_strategy,
     )
     for command in plan["commands"]:
         simulation.apply_command(command)
@@ -46,14 +58,18 @@ def _advance_history(simulation):
         simulation.advance(ticks_per_second)
 
 
-def _run_live(simulation):
+def _run_live(simulation, *, dispatch_strategy="nearest-idle"):
     decisions = []
     ticks = round(
         (EVALUATION_END_SECONDS - LIVE_START_SECONDS)
         / simulation.config.tick_seconds
     )
     for _ in range(ticks):
-        plan = _apply_plan(simulation)
+        plan = _apply_plan(
+            simulation,
+            dispatch_strategy=dispatch_strategy,
+            reposition_strategy="none",
+        )
         decisions.extend(plan["decisions"])
         simulation.advance(1)
     return decisions
@@ -67,7 +83,7 @@ def _fleet_metric(metrics, field):
     return sum(taxi[field] for taxi in metrics["by_taxi"].values())
 
 
-def _policy_result(simulation, before_metrics, decisions):
+def _policy_result(simulation, before_metrics, decisions, *, policy):
     observation = simulation.observe()
     metrics = observation["metrics"]
     live = [
@@ -80,9 +96,11 @@ def _policy_result(simulation, before_metrics, decisions):
         and decision["call_id"].startswith("live-")
     )
     return {
+        "policy": policy,
         "completed_live_calls": sum(passenger["state"] == "completed" for passenger in live),
         "pending_live_calls": sum(passenger["state"] != "completed" for passenger in live),
         "mean_live_wait_seconds": sum(passenger["wait_seconds"] for passenger in live) / len(live),
+        "max_live_wait_seconds": max(passenger["wait_seconds"] for passenger in live),
         "total_live_wait_seconds": sum(passenger["wait_seconds"] for passenger in live),
         "pickup_distance_m": pickup_distance,
         "fleet_distance_m": _fleet_metric(metrics, "distance_m")
@@ -102,10 +120,33 @@ def _policy_result(simulation, before_metrics, decisions):
     }
 
 
-def evaluate_scenario(model="rolling-mean-12"):
+def evaluate_scenario(
+    model=None,
+    *,
+    artifact=None,
+    dispatch_strategy="nearest-idle",
+    reposition_strategy="forecast-surplus-greedy",
+):
     """Run forecast and control policies over the same hidden future scenario."""
+    if model is not None and artifact is not None:
+        raise ValueError("model and artifact are mutually exclusive")
+    if model is None:
+        model = "rolling-mean-12"
     if model not in MODELS:
         raise ValueError(f"model: expected one of {', '.join(MODELS)}")
+    if dispatch_strategy not in DISPATCH_STRATEGIES:
+        raise ValueError(
+            "dispatch_strategy: expected one of " + ", ".join(DISPATCH_STRATEGIES)
+        )
+    if reposition_strategy not in REPOSITION_STRATEGIES:
+        raise ValueError(
+            "reposition_strategy: expected one of "
+            + ", ".join(REPOSITION_STRATEGIES)
+        )
+    artifact_outcome = load_artifact(artifact) if artifact is not None else None
+    selected_model = (
+        artifact_outcome.predictor.model_id if artifact_outcome is not None else model
+    )
     forecast_simulation = _new_simulation()
     control_simulation = _new_simulation()
     _advance_history(forecast_simulation)
@@ -121,7 +162,12 @@ def evaluate_scenario(model="rolling-mean-12"):
         complete_since_seconds=0,
         coverage_evidence="Complete deterministic synthetic simulation history",
     )
-    forecasts = [predict(row, model=model) for row in features]
+    forecasts = [
+        artifact_outcome.predictor.predict(row)
+        if artifact_outcome is not None
+        else predict(row, model=model)
+        for row in features
+    ]
     forecast_h1 = {
         forecast["zone_id"]: forecast["predictions"][0]["predicted_demand"]
         for forecast in forecasts
@@ -136,14 +182,27 @@ def evaluate_scenario(model="rolling-mean-12"):
         for zone in sorted(forecast_h1)
     ) / len(forecast_h1)
 
-    reposition_plan = _apply_plan(forecast_simulation, forecasts=forecasts)
-    forecast_decisions = _run_live(forecast_simulation)
+    reposition_plan = _apply_plan(
+        forecast_simulation,
+        forecasts=forecasts,
+        dispatch_strategy=dispatch_strategy,
+        reposition_strategy=reposition_strategy,
+    )
+    forecast_decisions = _run_live(
+        forecast_simulation, dispatch_strategy=dispatch_strategy
+    )
     control_decisions = _run_live(control_simulation)
     forecast_result = _policy_result(
-        forecast_simulation, before_forecast_metrics, forecast_decisions
+        forecast_simulation,
+        before_forecast_metrics,
+        forecast_decisions,
+        policy=reposition_plan["policy"],
     )
     control_result = _policy_result(
-        control_simulation, before_control_metrics, control_decisions
+        control_simulation,
+        before_control_metrics,
+        control_decisions,
+        policy="nearest-idle",
     )
 
     history_counts = Counter(
@@ -152,7 +211,10 @@ def evaluate_scenario(model="rolling-mean-12"):
     return {
         "schema_version": "end-to-end-evaluation-0.1",
         "scope": "Single synthetic scenario policy comparison",
-        "model": model,
+        "model": selected_model,
+        "artifact": str(artifact) if artifact is not None else None,
+        "dispatch_strategy": dispatch_strategy,
+        "reposition_strategy": reposition_strategy,
         "prediction_time_seconds": LIVE_START_SECONDS,
         "evaluation_end_seconds": EVALUATION_END_SECONDS,
         "history": {
@@ -235,8 +297,8 @@ pre{{overflow:auto;background:#111827;color:#e5e7eb;padding:16px;border-radius:1
 <p class="scope">단일 합성 시나리오에서 예측 사용 정책과 미사용 대조군의 실행 결과를 비교합니다. 통합 완료 판정이나 실제 데이터의 모델 일반화 성능을 의미하지 않습니다.</p>
 <div class="cards"><div class="card"><span>Model</span><strong>{escape(result["model"])}</strong></div>
 <div class="card"><span>H1 forecast MAE</span><strong>{result["forecast_h1_mae"]:.3f}</strong></div>
-<div class="card"><span>History calls</span><strong>{result["history"]["call_count"]}</strong></div></div></section>
-<section class="panel"><h2>예측 사용/미사용 비교</h2><table><thead><tr><th>Metric</th><th>Control</th><th>Forecast</th></tr></thead><tbody>{comparison_rows}</tbody></table></section>
+<div class="card"><span>Policy</span><strong>{escape(forecast["policy"])}</strong></div></div></section>
+<section class="panel"><h2>정책 비교</h2><table><thead><tr><th>Metric</th><th>{escape(control["policy"])}</th><th>{escape(forecast["policy"])}</th></tr></thead><tbody>{comparison_rows}</tbody></table></section>
 <section class="panel"><h2>구역별 과거·예측·실제 H1 수요</h2><p class="scope">H1은 t=3600부터 5분 구간입니다.</p><div class="zones">{zone_cells}</div></section>
 <section class="panel"><h2>재배치 결정</h2><ul>{decisions or '<li>재배치 없음</li>'}</ul></section>
 <section class="panel"><details><summary>원본 평가 JSON</summary><pre>{raw}</pre></details></section>
@@ -257,14 +319,34 @@ def write_html_report(result, requested_path):
 
 def main():
     parser = argparse.ArgumentParser(description="Evaluate and report the Module 1-4 flow")
-    parser.add_argument("--model", choices=MODELS, default="rolling-mean-12")
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("--model", choices=MODELS)
+    source.add_argument(
+        "--artifact",
+        help="trusted local Module 3 artifact directory",
+    )
+    parser.add_argument(
+        "--dispatch-strategy",
+        choices=DISPATCH_STRATEGIES,
+        default="nearest-idle",
+    )
+    parser.add_argument(
+        "--reposition-strategy",
+        choices=REPOSITION_STRATEGIES,
+        default="forecast-surplus-greedy",
+    )
     parser.add_argument(
         "--output",
         default="data/generated/end_to_end_report.html",
         help="HTML output path; an existing report is preserved with a numbered suffix",
     )
     args = parser.parse_args()
-    result = evaluate_scenario(args.model)
+    result = evaluate_scenario(
+        args.model,
+        artifact=args.artifact,
+        dispatch_strategy=args.dispatch_strategy,
+        reposition_strategy=args.reposition_strategy,
+    )
     output = write_html_report(result, args.output)
     print(f"Generated report: {output}")
     print(json.dumps({

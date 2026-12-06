@@ -1,18 +1,59 @@
 """The integration evaluator reports experiment results without completion gates."""
 
+from types import SimpleNamespace
+
 import pytest
 
 from scripts.evaluate_end_to_end import evaluate_scenario, write_html_report
 
 
-def test_evaluation_report_exposes_policy_results_without_completion_gates(tmp_path):
-    result = evaluate_scenario()
+class _ArtifactPredictor:
+    model_id = "hist-gradient-boosting-poisson"
+
+    def predict(self, features):
+        prediction_time = features["prediction_time_seconds"]
+        return {
+            "schema_version": "module3-forecast-0.2",
+            "model": self.model_id,
+            "prediction_time_seconds": prediction_time,
+            "zone_id": features["zone_id"],
+            "interval_seconds": 300,
+            "predictions": [
+                {
+                    "horizon": horizon,
+                    "interval_start_seconds": prediction_time + (horizon - 1) * 300,
+                    "predicted_demand": float(features["rolling_mean_12"]),
+                }
+                for horizon in range(1, 7)
+            ],
+        }
+
+
+def test_evaluation_report_exposes_policy_results_without_completion_gates(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr(
+        "scripts.evaluate_end_to_end.load_artifact",
+        lambda path: SimpleNamespace(predictor=_ArtifactPredictor()),
+    )
+    result = evaluate_scenario(
+        artifact="trusted-artifact",
+        dispatch_strategy="global-min-cost",
+        reposition_strategy="forecast-surplus-min-cost-flow",
+    )
 
     assert "verdict" not in result
     assert "checks" not in result
+    assert result["model"] == "hist-gradient-boosting-poisson"
+    assert result["artifact"] == "trusted-artifact"
+    assert result["reposition_plan"]["schema_version"] == "module4-plan-0.2"
+    assert (
+        result["forecast_policy"]["policy"]
+        == "global-min-cost+forecast-min-cost-flow-reposition"
+    )
     assert result["history"]["call_count"] == 50
     assert set(result["history"]["calls_by_zone"]) == set(result["forecast_h1"])
-    assert result["forecast_policy"]["pickup_distance_m"] == pytest.approx(260)
+    assert result["forecast_policy"]["pickup_distance_m"] == pytest.approx(380)
     assert result["control_policy"]["pickup_distance_m"] == pytest.approx(420)
     assert (
         result["forecast_policy"]["mean_live_wait_seconds"]

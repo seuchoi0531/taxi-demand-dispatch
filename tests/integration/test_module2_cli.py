@@ -84,3 +84,27 @@ def test_dataset_cli_uses_explicit_coverage_and_provenance(tmp_path):
             rows = list(csv.DictReader(stream))
         assert len(rows) == report["rows"][split] > 0
         assert {r["source_kind"] for r in rows} == {"synthetic"}
+
+
+def test_pattern_cli_writes_replayable_bundle(tmp_path):
+    output = tmp_path / "pattern"
+    command = [
+        sys.executable,
+        "-m",
+        "module2_preprocessing",
+        "pattern",
+        "--config",
+        "configs/module2_pattern_scenario.toml",
+        "--output",
+        str(output),
+    ]
+    completed = subprocess.run(command, capture_output=True, text=True)
+    assert completed.returncode == 0, completed.stderr
+    assert {path.name for path in output.iterdir()} == {
+        "calls.json", "coverage.csv", "manifest.json"
+    }
+    manifest = json.loads((output / "manifest.json").read_text(encoding="utf-8"))
+    assert manifest["scenario_type"] == "stable"
+    Simulation(load_config("configs/module1_demo.toml"), load_calls(output / "calls.json"))
+    rejected = subprocess.run(command, capture_output=True, text=True)
+    assert rejected.returncode != 0

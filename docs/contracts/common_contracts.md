@@ -190,7 +190,20 @@ Module 1 내부 dataclass는 런타임 구현이며 다른 모듈이 내부 파�
   미래 타깃이 분할 경계를 넘는 샘플은 제외한다.
 - Module 3 학습 입력은 CSV로 생성하고, 향후 통신용 JSON 스키마도 문서화한다.
 - 일정 간격·고정 호출량 샘플의 학습 한계를 보고한다.
-  실제 데이터가 없으면 시간대·구역별 변동을 갖는 합성 데이터 방안을 제안한다.
+  실제 데이터가 없으면 시간대·구역별 변동을 갖는 합성 평가 시나리오를 사용한다.
+
+### 합성 평가 시나리오 묶음
+
+- 기존 `generate_scenario()`와 Module 1 호출 JSON `0.1`은 회귀·통합 테스트용으로 유지한다.
+- `generate_scenario_bundle()`은 `stable`, `trend`, `moving_hotspot`, `shock`, `random`
+  시나리오를 300초 구간 단위로 생성한다. `trend`는 `increase` 또는 `decrease`,
+  `shock`은 `spike` 또는 `drop` 방향을 명시하며 시간순 70/15/15 각 분할에 짧은
+  충격 구간을 포함한다.
+- 반환 묶음은 기존 호출 JSON인 `scenario`, 전 구간·전 구역의 생성 완료를 명시하는
+  `coverage`, 재현 설정을 담은 `manifest`로 구성한다. 메타데이터를 Module 1 호출 JSON에
+  추가하지 않는다.
+- manifest의 시나리오 종류·ID·seed는 실험 집계용이며 Module 3 학습 피처로 사용하지 않는다.
+- 같은 설정과 seed는 같은 묶음을 만들며 전역 난수 상태를 변경하지 않는다.
 
 ### 실행 가능한 교환 구조
 

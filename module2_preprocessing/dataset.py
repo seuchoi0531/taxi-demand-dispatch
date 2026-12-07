@@ -153,7 +153,10 @@ def build_dataset(scenario, coverage, *, start_seconds, end_seconds, tick_second
     if source_kind == "synthetic":
         warnings.append("Synthetic data: results do not establish real-world predictive performance.")
     if len(totals) >= 2 and len(set(totals)) == 1:
-        warnings.append("All fully observed 5-minute city totals are identical; training variability is limited.")
+        warnings.append(
+            "All fully observed 5-minute city totals are identical; "
+            "city-total variability is limited even if zone demand changes."
+        )
     if n < 18:
         warnings.append("Observation span is shorter than 60-minute history plus 30-minute targets.")
     for name, rows in splits.items():

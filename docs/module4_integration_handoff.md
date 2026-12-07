@@ -5,6 +5,11 @@
 실제 Module 4→1 실행은 `tests/integration/test_module4_flow.py`, 공개 API만 사용하는
 Module 1→2→3→4→1 단일 흐름은 `tests/integration/test_end_to_end_flow.py`로 검증한다.
 
+> 2026-12-06 갱신: 단일 합성 시나리오 비교 실행기와 HTML 보고서, 전역 최소비용 배차,
+> 최소비용 흐름 재배치 및 Module 3 학습 artifact 연결을 구현했다. 아래의 미구현 표와 인계
+> 요청은 2026-11-13 당시 기록이며, 현재 남은 범위는 여러 시나리오·seed와 장애물 비용을
+> 반영한 최종 비교다. 최신 상태는 `module4_dispatch_extension_plan.md`를 따른다.
+
 이 문서는 Module 4 Pull Request를 독립적으로 검증하는 방법과, Module 1·2 담당자가
 통합 전에 추가할 기능, 각 기능을 합친 뒤 수행할 테스트와 시각화를 구분한다.
 

@@ -3,7 +3,7 @@
 import json
 
 from module1_simulation import Simulation, load_calls, load_config
-from module2_preprocessing import generate_scenario
+from module2_preprocessing import generate_scenario, generate_scenario_bundle
 
 
 def test_generated_json_is_accepted_and_future_calls_are_hidden(tmp_path):
@@ -64,3 +64,50 @@ def test_training_row_schema_and_module1_zone_compatibility():
                     assert value >= rule["minimum"]
                     if "multipleOf" in rule:
                         assert value % rule["multipleOf"] == 0
+
+
+def test_full_lag_training_row_schema_matches_extended_dataset():
+    from pathlib import Path
+    from module2_preprocessing.dataset import FULL_COLUMNS
+
+    schema = json.loads(
+        Path(
+            "docs/contracts/module2_training_row_full_lags.schema.json"
+        ).read_text(encoding="utf-8")
+    )
+
+    assert set(schema["required"]) == set(FULL_COLUMNS) == set(schema["properties"])
+    assert schema["additionalProperties"] is False
+
+
+def test_pattern_bundle_preserves_module1_and_module2_contracts():
+    from module2_preprocessing import build_dataset
+
+    bundle = generate_scenario_bundle(
+        seed=42,
+        scenario_type="trend",
+        trend_direction="increase",
+        interval_count=120,
+        base_calls_per_interval=12,
+        start_seconds=0,
+        tick_seconds=0.05,
+    )
+    assert set(bundle) == {"scenario", "coverage", "manifest"}
+    assert set(bundle["scenario"]) == {"schema_version", "calls"}
+    assert all(
+        set(call) == {"call_id", "requested_at_seconds", "origin", "destination"}
+        for call in bundle["scenario"]["calls"]
+    )
+    Simulation(load_config("configs/module1_demo.toml"), bundle["scenario"]["calls"])
+    dataset = build_dataset(
+        bundle["scenario"],
+        bundle["coverage"],
+        start_seconds=0,
+        end_seconds=36000,
+        tick_seconds=0.05,
+        source_kind="synthetic",
+        coverage_evidence=bundle["manifest"]["scenario_id"],
+        full_lags=True,
+    )
+    assert dataset["report"]["lag_intervals"] == list(range(1, 13))
+    assert all(dataset["splits"][name] for name in ("train", "validation", "test"))

@@ -84,12 +84,29 @@ pyrepo -m module2_preprocessing --config configs/module2_scenario.toml --output 
 pyrepo -m module1_simulation --scenario data/generated/module2_calls.json
 ```
 
+Module 3·4 비교용 24시간 변동 수요 묶음은 다음과 같이 생성한다.
+
+```powershell
+pyrepo -m module2_preprocessing pattern --config configs/module2_pattern_scenario.toml --simulation-config configs/module1_demo.toml --output data/generated/module2_pattern
+pyrepo -m module2_preprocessing dataset --calls data/generated/module2_pattern/calls.json --coverage data/generated/module2_pattern/coverage.csv --start-seconds 0 --end-seconds 86400 --tick-seconds 0.05 --source-kind synthetic --coverage-evidence "data/generated/module2_pattern/manifest.json" --full-lags --output data/generated/module2_pattern_dataset
+```
+
+Module 2의 7개 수요 상황과 고정 seed `42, 43, 44`에서 Module 3 전체 알고리즘을
+비교하고 Validation MAE 평균으로 하나를 선정한다.
+
+```powershell
+pyrepo -m module3_prediction.scenario_comparison_report --config configs/module3_scenario_comparison.toml --output data/generated/module3_scenario_comparison.html
+```
+
 coverage 템플릿과 학습·검증·테스트 데이터셋을 만든다.
 
 ```bash
 pyrepo -m module2_preprocessing dataset --coverage-template --start-seconds 0 --end-seconds 86400 --output data/generated/coverage.csv
 pyrepo -m module2_preprocessing dataset --calls data/generated/module2_calls.json --coverage data/generated/coverage.csv --start-seconds 0 --end-seconds 86400 --tick-seconds 0.05 --source-kind synthetic --coverage-evidence "완료를 확인한 합성 시나리오 실행 기록" --output data/generated/module2_dataset
 ```
+
+전체 Module 3 모델을 학습·연결하려면 두 번째 명령에 `--full-lags`를 추가한다. 기본 출력은
+기존 5개 lag 호환 형식이고, 전체 모델용 출력은 `lag_1`~`lag_12`를 모두 기록한다.
 
 coverage 템플릿은 전부 `false`로 생성된다. 두 번째 명령 전에 실제로 완료를 확인한 셀만
 `true`로 수정해야 한다. 데이터셋 출력은 `train.csv`, `validation.csv`, `test.csv`,
@@ -106,7 +123,21 @@ pyrepo -m module3_prediction predict --input data/generated/module3_features.jso
 ```
 
 `predict` 입력은 `target_1`~`target_6`이 없는 Module 2 피처 JSON 한 행이어야 한다.
-현재는 학습 명령과 모델 파일 생성 명령을 제공하지 않는다.
+
+확장 학습 모델은 Train과 Validation을 명시해 artifact를 생성한다. Test는 모델과
+하이퍼파라미터를 선택한 뒤 `evaluate`에만 사용한다.
+
+```bash
+pyrepo -m module3_prediction train --train data/generated/module2_dataset/train.csv --validation data/generated/module2_dataset/validation.csv --output data/generated/module3/poisson --model poisson-regression
+pyrepo -m module3_prediction evaluate --input data/generated/module2_dataset/test.csv --artifact data/generated/module3/poisson --output data/generated/module3/poisson_test.json
+pyrepo -m module3_prediction report --input data/generated/module2_dataset/test.csv --artifact data/generated/module3/poisson --output data/generated/module3/poisson_report.html
+pyrepo -m module3_prediction predict --input data/generated/module3_features.json --artifact data/generated/module3/poisson --output data/generated/module3/poisson_forecast.json
+pyrepo -m module3_prediction.comparison_report --train data/generated/module2_dataset/train.csv --validation data/generated/module2_dataset/validation.csv --test data/generated/module2_dataset/test.csv --output data/generated/module3_algorithm_comparison.html
+```
+
+`--model`로 사용할 수 있는 확장 모델은 `damped-holt`, `poisson-regression`,
+`hist-gradient-boosting-poisson`이다. Damped Holt는 `lag_1`~`lag_12`가 모두 있는
+입력이 필요하다. artifact는 신뢰할 수 있는 로컬 파일만 로드한다.
 
 ## 6. Module 4 배차·재배치
 
@@ -117,6 +148,21 @@ pyrepo -m pytest tests/module4
 pyrepo -m pytest tests/contracts/test_module4_commands.py
 pyrepo -m pytest tests/integration/test_module4_flow.py
 ```
+
+`build_plan()`에서는 배차 전략 `nearest-idle`·`global-min-cost`와 재배치 전략
+`none`·`forecast-surplus-greedy`·`forecast-surplus-min-cost-flow`·
+`forecast-mpc-weighted-min-cost-flow`를 독립적으로 선택한다.
+전략 인자를 생략하면 기존 정책과 출력 계약을 유지한다.
+
+Module 3 모델 5종과 Module 4 정책 8종의 40개 조합을 비교하는 보고서는 다음과 같이 만든다.
+입력 데이터는 Module 2에서 `--full-lags`로 만든 `lag_1`~`lag_12` 형상이어야 한다.
+30분 동안 5분마다 현재 관측으로 다시 예측하고 재계획한다.
+
+```bash
+pyrepo -m module4_dispatch.comparison_report --train data/generated/module2_dataset/train.csv --validation data/generated/module2_dataset/validation.csv --output data/generated/module4_policy_comparison.html
+```
+
+같은 출력 파일이 있으면 덮어쓰지 않고 번호 접미사를 붙인다.
 
 ## 7. Module 1~4 종단 시각화
 
@@ -135,10 +181,16 @@ pyrepo scripts/visualize_end_to_end.py --model recent-trend --headless
 ```bash
 pyrepo -m scripts.evaluate_end_to_end --output data/generated/end_to_end_report.html
 pyrepo -m scripts.evaluate_end_to_end --model recent-trend --output data/generated/end_to_end_recent_trend_report.html
+pyrepo -m scripts.evaluate_end_to_end --dispatch-strategy global-min-cost --reposition-strategy forecast-surplus-min-cost-flow --output data/generated/end_to_end_optimized_report.html
+pyrepo -m scripts.evaluate_end_to_end --artifact data/generated/module3/poisson --dispatch-strategy global-min-cost --reposition-strategy forecast-surplus-min-cost-flow --output data/generated/end_to_end_poisson_optimized_report.html
 ```
 
 보고서는 예측·실제 수요, 재배치 결정, 대기시간, 픽업·공차 거리와 상태별 시간을 비교한다.
-통합 완료 판정표가 아니라 한 합성 시나리오의 실험 결과다.
+`--artifact`에는 `module3_prediction train`으로 만든 신뢰할 수 있는 로컬 artifact 디렉터리를
+명시한다. 현재 온라인 입력은 기존 5개 lag 형식이므로 같은 형식으로 학습한 Poisson·Histogram
+Gradient Boosting artifact만 연결할 수 있다. Damped Holt와 12개 연속 lag로 학습한 artifact는
+Module 2 온라인 피처 계약이 확장된 뒤 사용한다. 보고서는 통합 완료 판정표가 아니라 한 합성
+시나리오의 실험 결과다.
 
 ## 9. HTML 열기
 
@@ -170,7 +222,9 @@ pyrepo -m module1_simulation --help
 pyrepo -m module2_preprocessing --help
 pyrepo -m module2_preprocessing dataset --help
 pyrepo -m module3_prediction --help
+pyrepo -m module3_prediction train --help
 pyrepo -m module3_prediction evaluate --help
+pyrepo -m module3_prediction predict --help
 pyrepo -m module3_prediction report --help
 pyrepo scripts/visualize_end_to_end.py --help
 pyrepo -m scripts.evaluate_end_to_end --help

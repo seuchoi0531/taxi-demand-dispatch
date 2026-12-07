@@ -12,13 +12,25 @@ from .baseline import (
     DEFAULT_MODEL,
     FEATURE_COLUMNS,
     HORIZONS,
+    TRAINING_COLUMNS,
     RECENT_TREND_MODEL,
+    ROLLING_COLUMNS,
     ROLLING_MEAN_MODEL,
     TARGET_COLUMNS,
     ZONES,
     evaluate,
     predict,
 )
+from .predictors import METADATA_COLUMNS
+from .training import evaluate_predictor
+
+MODEL_LABELS = {
+    ROLLING_MEAN_MODEL: "과거 60분 평균",
+    RECENT_TREND_MODEL: "최근 추세 보정",
+    "damped-holt": "감쇠 Holt 추세",
+    "poisson-regression": "Poisson 회귀",
+    "hist-gradient-boosting-poisson": "Histogram Gradient Boosting Poisson",
+}
 
 
 def _number(value):
@@ -148,11 +160,24 @@ def _heatmap(title, stats, field, suffix=""):
 </section>"""
 
 
-def build_html_report(rows: Iterable[Mapping], *, model=DEFAULT_MODEL):
+def build_html_report(rows: Iterable[Mapping], *, model=DEFAULT_MODEL, predictor=None):
     """Build a self-contained, browser-readable evaluation report."""
     rows = list(rows)
-    evaluation = evaluate(rows, model=model)
-    baseline_evaluation = evaluate(rows, model=ROLLING_MEAN_MODEL)
+    baseline_rows = [
+        {name: row[name] for name in TRAINING_COLUMNS}
+        for row in rows
+    ]
+    baseline_evaluation = evaluate(baseline_rows, model=ROLLING_MEAN_MODEL)
+    if predictor is None:
+        evaluation = evaluate(baseline_rows, model=model)
+        model_id = model
+        predictor_columns = FEATURE_COLUMNS
+        forecast_one = lambda features: predict(features, model=model)
+    else:
+        evaluation = evaluate_predictor(rows, predictor)
+        model_id = predictor.model_id
+        predictor_columns = (*METADATA_COLUMNS, *predictor.lag_columns, *ROLLING_COLUMNS)
+        forecast_one = predictor.predict
     time_points = defaultdict(
         lambda: {"actual": 0.0, "baseline": 0.0, "predicted": 0.0}
     )
@@ -162,9 +187,10 @@ def build_html_report(rows: Iterable[Mapping], *, model=DEFAULT_MODEL):
     }
     detail_values = defaultdict(dict)
     for row in rows:
-        features = {name: row[name] for name in FEATURE_COLUMNS}
-        forecast = predict(features, model=model)
-        baseline_forecast = predict(features, model=ROLLING_MEAN_MODEL)
+        features = {name: row[name] for name in predictor_columns}
+        baseline_features = {name: row[name] for name in FEATURE_COLUMNS}
+        forecast = forecast_one(features)
+        baseline_forecast = predict(baseline_features, model=ROLLING_MEAN_MODEL)
         first_prediction = forecast["predictions"][0]["predicted_demand"]
         point = time_points[row["prediction_time_seconds"]]
         point["actual"] += row["target_1"]
@@ -215,7 +241,7 @@ def build_html_report(rows: Iterable[Mapping], *, model=DEFAULT_MODEL):
         warnings.append("시간 그래프는 가독성을 위해 최대 240개 시점으로 축약했습니다.")
     warning_html = "".join(f"<li>{html.escape(warning)}</li>" for warning in warnings)
     source_text = ", ".join(evaluation["source_kinds"])
-    model_label = "최근 추세 보정" if model == RECENT_TREND_MODEL else "과거 60분 평균"
+    model_label = MODEL_LABELS[model_id]
     baseline_mae = baseline_evaluation["overall_mae"]
     improvement = (
         (baseline_mae - evaluation["overall_mae"]) / baseline_mae * 100
@@ -386,9 +412,11 @@ table {{ width:100%; border-collapse:collapse; }} th,td {{ padding:9px 10px; tex
 """
 
 
-def write_html_report(rows: Iterable[Mapping], path, *, model=DEFAULT_MODEL):
+def write_html_report(
+    rows: Iterable[Mapping], path, *, model=DEFAULT_MODEL, predictor=None
+):
     """Write HTML, preserving an existing result with an incremented suffix."""
-    document = build_html_report(rows, model=model)
+    document = build_html_report(rows, model=model, predictor=predictor)
     requested = Path(path)
     requested.parent.mkdir(parents=True, exist_ok=True)
     match = re.fullmatch(r"(.*?)(?:_(\d+))?", requested.stem)

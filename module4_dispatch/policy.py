@@ -5,7 +5,24 @@ import math
 
 
 ZONES = tuple(f"zone-{x}-{y}" for x in range(3) for y in range(3))
-FORECAST_MODELS = ("rolling-mean-12", "recent-trend")
+DISPATCH_STRATEGIES = ("nearest-idle", "global-min-cost")
+REPOSITION_STRATEGIES = (
+    "none",
+    "forecast-surplus-greedy",
+    "forecast-surplus-min-cost-flow",
+    "forecast-mpc-weighted-min-cost-flow",
+)
+MPC_HORIZON_WEIGHTS = (6, 5, 4, 3, 2, 1)
+FORECAST_MODELS_BY_VERSION = {
+    "module3-forecast-0.1": ("rolling-mean-12", "recent-trend"),
+    "module3-forecast-0.2": (
+        "rolling-mean-12",
+        "recent-trend",
+        "damped-holt",
+        "poisson-regression",
+        "hist-gradient-boosting-poisson",
+    ),
+}
 TAXI_STATES = ("idle", "to_pickup", "occupied", "repositioning")
 PASSENGER_STATES = ("waiting", "assigned", "onboard", "completed")
 
@@ -135,7 +152,9 @@ def _validate_forecasts(forecasts, now):
     if len(forecasts) != len(ZONES):
         raise ValueError("forecasts: expected exactly one forecast for each of 9 zones")
     demands = {}
+    horizon_demands = {}
     model = None
+    schema_version = None
     forecast_fields = {
         "schema_version", "model", "prediction_time_seconds", "zone_id",
         "interval_seconds", "predictions",
@@ -144,9 +163,14 @@ def _validate_forecasts(forecasts, now):
     for index, forecast in enumerate(forecasts):
         name = f"forecasts[{index}]"
         _exact_fields(forecast, forecast_fields, name)
-        if forecast["schema_version"] != "module3-forecast-0.1":
-            raise ValueError(f"{name}.schema_version: expected module3-forecast-0.1")
-        if forecast["model"] not in FORECAST_MODELS:
+        if forecast["schema_version"] not in FORECAST_MODELS_BY_VERSION:
+            raise ValueError(f"{name}.schema_version: unsupported forecast contract")
+        schema_version = (
+            forecast["schema_version"] if schema_version is None else schema_version
+        )
+        if forecast["schema_version"] != schema_version:
+            raise ValueError("forecasts: all zones must use the same schema version")
+        if forecast["model"] not in FORECAST_MODELS_BY_VERSION[schema_version]:
             raise ValueError(f"{name}.model: unsupported forecast model")
         model = forecast["model"] if model is None else model
         if forecast["model"] != model:
@@ -173,10 +197,27 @@ def _validate_forecasts(forecasts, now):
             if prediction["interval_start_seconds"] != prediction_time + offset * 300:
                 raise ValueError(f"{item_name}.interval_start_seconds: invalid horizon time")
             _number(prediction["predicted_demand"], f"{item_name}.predicted_demand")
-        demands[zone_id] = float(predictions[0]["predicted_demand"])
+        values = tuple(float(item["predicted_demand"]) for item in predictions)
+        demands[zone_id] = values[0]
+        horizon_demands[zone_id] = values
     if set(demands) != set(ZONES):
         raise ValueError("forecasts: expected all zones exactly once")
-    return model, demands
+    return model, demands, horizon_demands
+
+
+def _mpc_weighted_demands(horizon_demands):
+    """Return a near-term-weighted demand rate for receding-horizon planning."""
+    total_weight = sum(MPC_HORIZON_WEIGHTS)
+    return {
+        zone: sum(
+            weight * demand
+            for weight, demand in zip(
+                MPC_HORIZON_WEIGHTS, horizon_demands[zone], strict=True
+            )
+        )
+        / total_weight
+        for zone in ZONES
+    }
 
 
 def _road_distance(x_m, y_m, destination, block_size_m):
@@ -184,35 +225,180 @@ def _road_distance(x_m, y_m, destination, block_size_m):
     return abs(x_m - target_x) + abs(y_m - target_y)
 
 
-def _dispatch(now, taxis, passengers, block_size_m):
-    available = {taxi["taxi_id"]: taxi for taxi in taxis if taxi["state"] == "idle"}
-    waiting = sorted(
+def _movement_cost(taxi, destination, block_size_m, cost_provider):
+    if cost_provider is None:
+        return _road_distance(
+            taxi["x_m"], taxi["y_m"], destination, block_size_m
+        )
+    cost = cost_provider(dict(taxi), list(destination), block_size_m)
+    if cost is None:
+        return None
+    return _number(cost, "cost_provider result")
+
+
+def _waiting_passengers(passengers):
+    return sorted(
         (passenger for passenger in passengers if passenger["state"] == "waiting"),
-        key=lambda passenger: (passenger["requested_at_seconds"], passenger["call_id"]),
+        key=lambda passenger: (
+            passenger["requested_at_seconds"],
+            passenger["call_id"],
+        ),
     )
+
+
+def _dispatch_nearest(
+    now, taxis, passengers, block_size_m, cost_provider
+):
+    available = {taxi["taxi_id"]: taxi for taxi in taxis if taxi["state"] == "idle"}
     commands = []
     decisions = []
-    for passenger in waiting:
+    for passenger in _waiting_passengers(passengers):
         if not available:
             break
-        taxi = min(
-            available.values(),
-            key=lambda item: (
-                _road_distance(item["x_m"], item["y_m"], passenger["origin"], block_size_m),
-                item["taxi_id"],
-            ),
+        candidates = []
+        for taxi in available.values():
+            cost = _movement_cost(
+                taxi, passenger["origin"], block_size_m, cost_provider
+            )
+            if cost is not None:
+                candidates.append((cost, taxi["taxi_id"], taxi))
+        if not candidates:
+            raise ValueError(
+                f"dispatch: no reachable idle taxi for {passenger['call_id']}"
+            )
+        distance, _, taxi = min(candidates)
+        commands.append(
+            {
+                "type": "dispatch",
+                "taxi_id": taxi["taxi_id"],
+                "call_id": passenger["call_id"],
+            }
         )
-        distance = _road_distance(taxi["x_m"], taxi["y_m"], passenger["origin"], block_size_m)
-        commands.append({"type": "dispatch", "taxi_id": taxi["taxi_id"], "call_id": passenger["call_id"]})
-        decisions.append({
-            "type": "dispatch",
-            "taxi_id": taxi["taxi_id"],
-            "call_id": passenger["call_id"],
-            "wait_seconds": now - passenger["requested_at_seconds"],
-            "pickup_distance_m": distance,
-        })
+        decisions.append(
+            {
+                "type": "dispatch",
+                "taxi_id": taxi["taxi_id"],
+                "call_id": passenger["call_id"],
+                "wait_seconds": now - passenger["requested_at_seconds"],
+                "pickup_distance_m": distance,
+            }
+        )
         del available[taxi["taxi_id"]]
     return commands, decisions, set(available)
+
+
+def _minimum_assignment(costs):
+    """Return one minimum-cost column per row for a rows <= columns matrix."""
+    if not costs:
+        return []
+    row_count = len(costs)
+    column_count = len(costs[0])
+    if row_count > column_count or any(len(row) != column_count for row in costs):
+        raise ValueError("assignment costs: expected a rectangular rows <= columns matrix")
+
+    row_potential = [0.0] * (row_count + 1)
+    column_potential = [0.0] * (column_count + 1)
+    matched_row = [0] * (column_count + 1)
+    predecessor = [0] * (column_count + 1)
+    tolerance = 1e-12
+
+    for row_index in range(1, row_count + 1):
+        matched_row[0] = row_index
+        minimum = [math.inf] * (column_count + 1)
+        used = [False] * (column_count + 1)
+        column = 0
+        while True:
+            used[column] = True
+            current_row = matched_row[column]
+            delta = math.inf
+            next_column = 0
+            for candidate in range(1, column_count + 1):
+                if used[candidate]:
+                    continue
+                reduced = (
+                    costs[current_row - 1][candidate - 1]
+                    - row_potential[current_row]
+                    - column_potential[candidate]
+                )
+                if reduced < minimum[candidate] - tolerance:
+                    minimum[candidate] = reduced
+                    predecessor[candidate] = column
+                if minimum[candidate] < delta - tolerance:
+                    delta = minimum[candidate]
+                    next_column = candidate
+            if not math.isfinite(delta):
+                raise ValueError("global-min-cost dispatch: no feasible assignment")
+            for candidate in range(column_count + 1):
+                if used[candidate]:
+                    row_potential[matched_row[candidate]] += delta
+                    column_potential[candidate] -= delta
+                else:
+                    minimum[candidate] -= delta
+            column = next_column
+            if matched_row[column] == 0:
+                break
+        while True:
+            previous = predecessor[column]
+            matched_row[column] = matched_row[previous]
+            column = previous
+            if column == 0:
+                break
+
+    assignment = [-1] * row_count
+    for column in range(1, column_count + 1):
+        if matched_row[column]:
+            assignment[matched_row[column] - 1] = column - 1
+    return assignment
+
+
+def _dispatch_global_min_cost(
+    now, taxis, passengers, block_size_m, cost_provider
+):
+    available = sorted(
+        (taxi for taxi in taxis if taxi["state"] == "idle"),
+        key=lambda taxi: taxi["taxi_id"],
+    )
+    selected = _waiting_passengers(passengers)[: len(available)]
+    if not selected:
+        return [], [], {taxi["taxi_id"] for taxi in available}
+
+    costs = []
+    for passenger in selected:
+        row = []
+        for taxi in available:
+            cost = _movement_cost(
+                taxi, passenger["origin"], block_size_m, cost_provider
+            )
+            row.append(math.inf if cost is None else cost)
+        costs.append(row)
+    assignment = _minimum_assignment(costs)
+
+    commands = []
+    decisions = []
+    assigned_ids = set()
+    for passenger, taxi_index in zip(selected, assignment, strict=True):
+        taxi = available[taxi_index]
+        distance = costs[len(commands)][taxi_index]
+        assigned_ids.add(taxi["taxi_id"])
+        commands.append(
+            {
+                "type": "dispatch",
+                "taxi_id": taxi["taxi_id"],
+                "call_id": passenger["call_id"],
+            }
+        )
+        decisions.append(
+            {
+                "type": "dispatch",
+                "taxi_id": taxi["taxi_id"],
+                "call_id": passenger["call_id"],
+                "wait_seconds": now - passenger["requested_at_seconds"],
+                "pickup_distance_m": distance,
+            }
+        )
+    return commands, decisions, {
+        taxi["taxi_id"] for taxi in available if taxi["taxi_id"] not in assigned_ids
+    }
 
 
 def _zone_anchor(zone_id):
@@ -220,7 +406,7 @@ def _zone_anchor(zone_id):
     return [int(x), int(y)]
 
 
-def _reposition(taxis, available_ids, demands, block_size_m):
+def _reposition_inputs(taxis, available_ids, demands):
     available = {taxi["taxi_id"]: taxi for taxi in taxis if taxi["taxi_id"] in available_ids}
     by_zone = {zone_id: [] for zone_id in ZONES}
     for taxi in available.values():
@@ -231,6 +417,15 @@ def _reposition(taxis, available_ids, demands, block_size_m):
     required = {zone: math.ceil(demands[zone]) for zone in ZONES}
     surplus = {zone: max(0, len(by_zone[zone]) - required[zone]) for zone in ZONES}
     deficit = {zone: max(0, required[zone] - len(by_zone[zone])) for zone in ZONES}
+    return available, by_zone, surplus, deficit
+
+
+def _reposition_greedy(
+    taxis, available_ids, demands, block_size_m, cost_provider
+):
+    available, _, surplus, deficit = _reposition_inputs(
+        taxis, available_ids, demands
+    )
     candidates = dict(available)
     commands = []
     decisions = []
@@ -240,21 +435,17 @@ def _reposition(taxis, available_ids, demands, block_size_m):
             key=lambda zone: (-deficit[zone], -demands[zone], zone),
         )
         destination = _zone_anchor(target_zone)
-        taxi = min(
-            (
-                taxi for taxi in candidates.values()
-                if surplus[taxi["zone_id"]] > 0 and taxi["zone_id"] != target_zone
-            ),
-            key=lambda item: (
-                _road_distance(item["x_m"], item["y_m"], destination, block_size_m),
-                item["taxi_id"],
-            ),
-            default=None,
-        )
-        if taxi is None:
+        reachable = []
+        for taxi in candidates.values():
+            if surplus[taxi["zone_id"]] <= 0 or taxi["zone_id"] == target_zone:
+                continue
+            cost = _movement_cost(taxi, destination, block_size_m, cost_provider)
+            if cost is not None:
+                reachable.append((cost, taxi["taxi_id"], taxi))
+        if not reachable:
             break
+        distance, _, taxi = min(reachable)
         source_zone = taxi["zone_id"]
-        distance = _road_distance(taxi["x_m"], taxi["y_m"], destination, block_size_m)
         commands.append({"type": "reposition", "taxi_id": taxi["taxi_id"], "destination": destination})
         decisions.append({
             "type": "reposition",
@@ -272,25 +463,251 @@ def _reposition(taxis, available_ids, demands, block_size_m):
     return commands, decisions
 
 
-def build_plan(observation, *, block_size_m, forecasts=None):
+def _add_flow_edge(graph, source, target, capacity, cost):
+    forward = {"to": target, "reverse": len(graph[target]), "capacity": capacity, "cost": cost}
+    reverse = {"to": source, "reverse": len(graph[source]), "capacity": 0, "cost": -cost}
+    graph[source].append(forward)
+    graph[target].append(reverse)
+    return len(graph[source]) - 1
+
+
+def _minimum_cost_flow(graph, source, sink, maximum_flow):
+    flow = 0
+    total_cost = 0.0
+    node_count = len(graph)
+    tolerance = 1e-12
+    while flow < maximum_flow:
+        distance = [math.inf] * node_count
+        previous = [None] * node_count
+        distance[source] = 0.0
+        for _ in range(node_count - 1):
+            changed = False
+            for node in range(node_count):
+                if not math.isfinite(distance[node]):
+                    continue
+                for edge_index, edge in enumerate(graph[node]):
+                    if edge["capacity"] <= 0:
+                        continue
+                    candidate = distance[node] + edge["cost"]
+                    if candidate < distance[edge["to"]] - tolerance:
+                        distance[edge["to"]] = candidate
+                        previous[edge["to"]] = (node, edge_index)
+                        changed = True
+            if not changed:
+                break
+        if previous[sink] is None:
+            break
+        amount = maximum_flow - flow
+        node = sink
+        while node != source:
+            parent, edge_index = previous[node]
+            amount = min(amount, graph[parent][edge_index]["capacity"])
+            node = parent
+        node = sink
+        while node != source:
+            parent, edge_index = previous[node]
+            edge = graph[parent][edge_index]
+            edge["capacity"] -= amount
+            graph[node][edge["reverse"]]["capacity"] += amount
+            node = parent
+        flow += amount
+        total_cost += amount * distance[sink]
+    return flow, total_cost
+
+
+def _reposition_min_cost_flow(
+    taxis, available_ids, demands, block_size_m, cost_provider
+):
+    available, by_zone, surplus, deficit = _reposition_inputs(
+        taxis, available_ids, demands
+    )
+    supply_zones = [zone for zone in ZONES if surplus[zone] > 0]
+    target_zones = [zone for zone in ZONES if deficit[zone] > 0]
+    maximum_flow = min(sum(surplus.values()), sum(deficit.values()))
+    if not maximum_flow:
+        return [], []
+
+    source = 0
+    next_node = 1
+    supply_nodes = {}
+    for zone in supply_zones:
+        supply_nodes[zone] = next_node
+        next_node += 1
+    taxi_nodes = {}
+    candidate_taxis = sorted(
+        (
+            taxi
+            for zone in supply_zones
+            for taxi in by_zone[zone]
+        ),
+        key=lambda taxi: taxi["taxi_id"],
+    )
+    for taxi in candidate_taxis:
+        taxi_nodes[taxi["taxi_id"]] = next_node
+        next_node += 1
+    target_nodes = {}
+    for zone in target_zones:
+        target_nodes[zone] = next_node
+        next_node += 1
+    sink = next_node
+    graph = [[] for _ in range(sink + 1)]
+
+    for zone in supply_zones:
+        _add_flow_edge(graph, source, supply_nodes[zone], surplus[zone], 0.0)
+    for taxi in candidate_taxis:
+        _add_flow_edge(
+            graph,
+            supply_nodes[taxi["zone_id"]],
+            taxi_nodes[taxi["taxi_id"]],
+            1,
+            0.0,
+        )
+    assignment_edges = []
+    for taxi in candidate_taxis:
+        taxi_node = taxi_nodes[taxi["taxi_id"]]
+        for zone in target_zones:
+            destination = _zone_anchor(zone)
+            cost = _movement_cost(taxi, destination, block_size_m, cost_provider)
+            if cost is None:
+                continue
+            edge_index = _add_flow_edge(
+                graph, taxi_node, target_nodes[zone], 1, cost
+            )
+            assignment_edges.append(
+                (taxi, zone, taxi_node, edge_index, cost)
+            )
+    for zone in target_zones:
+        _add_flow_edge(graph, target_nodes[zone], sink, deficit[zone], 0.0)
+
+    _minimum_cost_flow(graph, source, sink, maximum_flow)
+    selected = [
+        (taxi, zone, cost)
+        for taxi, zone, node, edge_index, cost in assignment_edges
+        if graph[node][edge_index]["capacity"] == 0
+    ]
+    selected.sort(key=lambda item: (item[1], item[0]["taxi_id"]))
+
+    commands = []
+    decisions = []
+    remaining_deficit = dict(deficit)
+    for taxi, target_zone, distance in selected:
+        destination = _zone_anchor(target_zone)
+        commands.append(
+            {
+                "type": "reposition",
+                "taxi_id": taxi["taxi_id"],
+                "destination": destination,
+            }
+        )
+        decisions.append(
+            {
+                "type": "reposition",
+                "taxi_id": taxi["taxi_id"],
+                "source_zone_id": taxi["zone_id"],
+                "target_zone_id": target_zone,
+                "destination": destination,
+                "forecast_demand": demands[target_zone],
+                "target_deficit_before": remaining_deficit[target_zone],
+                "reposition_distance_m": distance,
+            }
+        )
+        remaining_deficit[target_zone] -= 1
+    return commands, decisions
+
+
+def _policy_name(dispatch_strategy, reposition_strategy):
+    if dispatch_strategy == "nearest-idle":
+        if reposition_strategy == "none":
+            return "nearest-idle"
+        if reposition_strategy == "forecast-surplus-greedy":
+            return "nearest-idle+forecast-surplus-reposition"
+        if reposition_strategy == "forecast-surplus-min-cost-flow":
+            return "nearest-idle+forecast-min-cost-flow-reposition"
+        return "nearest-idle+forecast-mpc-weighted-min-cost-flow-reposition"
+    if reposition_strategy == "none":
+        return "global-min-cost"
+    if reposition_strategy == "forecast-surplus-greedy":
+        return "global-min-cost+forecast-surplus-reposition"
+    if reposition_strategy == "forecast-surplus-min-cost-flow":
+        return "global-min-cost+forecast-min-cost-flow-reposition"
+    return "global-min-cost+forecast-mpc-weighted-min-cost-flow-reposition"
+
+
+def build_plan(
+    observation,
+    *,
+    block_size_m,
+    forecasts=None,
+    dispatch_strategy=None,
+    reposition_strategy=None,
+    cost_provider=None,
+):
     """Return deterministic commands and auditable reasons without mutating inputs.
 
-    Dispatch always uses released calls only. Repositioning is added only when a
-    complete nine-zone Module 3 forecast set is explicitly supplied.
+    Dispatch always uses released calls only. Forecast repositioning requires a
+    complete nine-zone Module 3 forecast set.
     """
     now, taxis, passengers = _validate_observation(observation, block_size_m)
-    commands, decisions, available_ids = _dispatch(now, taxis, passengers, block_size_m)
-    policy = "nearest-idle"
+    if cost_provider is not None and not callable(cost_provider):
+        raise ValueError("cost_provider: expected a callable or None")
+    if dispatch_strategy is None:
+        dispatch_strategy = "nearest-idle"
+    if dispatch_strategy not in DISPATCH_STRATEGIES:
+        raise ValueError(
+            f"dispatch_strategy: expected one of {', '.join(DISPATCH_STRATEGIES)}"
+        )
+    if reposition_strategy is None:
+        reposition_strategy = (
+            "forecast-surplus-greedy" if forecasts is not None else "none"
+        )
+    if reposition_strategy not in REPOSITION_STRATEGIES:
+        raise ValueError(
+            "reposition_strategy: expected one of "
+            + ", ".join(REPOSITION_STRATEGIES)
+        )
+    if forecasts is None and reposition_strategy != "none":
+        raise ValueError(
+            "forecasts: required for the selected reposition strategy"
+        )
+
+    dispatch = (
+        _dispatch_nearest
+        if dispatch_strategy == "nearest-idle"
+        else _dispatch_global_min_cost
+    )
+    commands, decisions, available_ids = dispatch(
+        now, taxis, passengers, block_size_m, cost_provider
+    )
+    demands = None
+    horizon_demands = None
     if forecasts is not None:
-        _, demands = _validate_forecasts(forecasts, now)
-        reposition_commands, reposition_decisions = _reposition(
-            taxis, available_ids, demands, block_size_m
+        _, demands, horizon_demands = _validate_forecasts(forecasts, now)
+    if reposition_strategy == "forecast-surplus-greedy":
+        reposition_commands, reposition_decisions = _reposition_greedy(
+            taxis, available_ids, demands, block_size_m, cost_provider
         )
         commands.extend(reposition_commands)
         decisions.extend(reposition_decisions)
-        policy = "nearest-idle+forecast-surplus-reposition"
+    elif reposition_strategy == "forecast-surplus-min-cost-flow":
+        reposition_commands, reposition_decisions = _reposition_min_cost_flow(
+            taxis, available_ids, demands, block_size_m, cost_provider
+        )
+        commands.extend(reposition_commands)
+        decisions.extend(reposition_decisions)
+    elif reposition_strategy == "forecast-mpc-weighted-min-cost-flow":
+        planning_demands = _mpc_weighted_demands(horizon_demands)
+        reposition_commands, reposition_decisions = _reposition_min_cost_flow(
+            taxis, available_ids, planning_demands, block_size_m, cost_provider
+        )
+        commands.extend(reposition_commands)
+        decisions.extend(reposition_decisions)
+    policy = _policy_name(dispatch_strategy, reposition_strategy)
+    legacy_policy = policy in (
+        "nearest-idle",
+        "nearest-idle+forecast-surplus-reposition",
+    )
     return {
-        "schema_version": "module4-plan-0.1",
+        "schema_version": "module4-plan-0.1" if legacy_policy else "module4-plan-0.2",
         "policy": policy,
         "time_seconds": now,
         "commands": commands,

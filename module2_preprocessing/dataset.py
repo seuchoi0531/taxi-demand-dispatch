@@ -7,10 +7,18 @@ from pathlib import Path
 
 ZONES = tuple(f"zone-{x}-{y}" for x in range(3) for y in range(3))
 LAGS = (1, 2, 3, 6, 12)
+FULL_LAGS = tuple(range(1, 13))
 WINDOWS = (3, 6, 12)
-COLUMNS = ("prediction_time_seconds", "zone_id", "source_kind",
-           *(f"lag_{k}" for k in LAGS), *(f"rolling_mean_{k}" for k in WINDOWS),
-           *(f"target_{k}" for k in range(1, 7)))
+
+
+def _columns(lags):
+    return ("prediction_time_seconds", "zone_id", "source_kind",
+            *(f"lag_{k}" for k in lags), *(f"rolling_mean_{k}" for k in WINDOWS),
+            *(f"target_{k}" for k in range(1, 7)))
+
+
+COLUMNS = _columns(LAGS)
+FULL_COLUMNS = _columns(FULL_LAGS)
 COVERAGE_COLUMNS = ("interval_start_seconds", "zone_id", "is_complete")
 
 
@@ -104,12 +112,15 @@ def _aggregate_calls(scenario, coverage, *, start_seconds, end_seconds, tick_sec
 
 
 def build_dataset(scenario, coverage, *, start_seconds, end_seconds, tick_seconds,
-                  source_kind, coverage_evidence):
+                  source_kind, coverage_evidence, full_lags=False):
     """Build split rows with no future inputs and no cross-boundary targets."""
     if source_kind not in ("real", "synthetic"):
         raise ValueError("source_kind: explicitly choose real or synthetic")
     if not isinstance(coverage_evidence, str) or not coverage_evidence.strip():
         raise ValueError("coverage_evidence: collection/generation evidence is required")
+    if type(full_lags) is not bool:
+        raise ValueError("full_lags: expected a boolean")
+    lag_intervals = FULL_LAGS if full_lags else LAGS
     aggregates = aggregate_calls(scenario, coverage, start_seconds=start_seconds,
                                  end_seconds=end_seconds, tick_seconds=tick_seconds)
     n = (end_seconds - start_seconds) // 300
@@ -132,7 +143,7 @@ def build_dataset(scenario, coverage, *, start_seconds, end_seconds, tick_second
                 excluded["missing_coverage"] += 1
                 continue
             row = dict(prediction_time_seconds=t, zone_id=z, source_kind=source_kind)
-            row.update({f"lag_{k}": history[k-1] for k in LAGS})
+            row.update({f"lag_{k}": history[k-1] for k in lag_intervals})
             row.update({f"rolling_mean_{k}": sum(history[:k]) / k for k in WINDOWS})
             row.update({f"target_{k+1}": v for k, v in enumerate(targets)})
             splits[split].append(row)
@@ -142,7 +153,10 @@ def build_dataset(scenario, coverage, *, start_seconds, end_seconds, tick_second
     if source_kind == "synthetic":
         warnings.append("Synthetic data: results do not establish real-world predictive performance.")
     if len(totals) >= 2 and len(set(totals)) == 1:
-        warnings.append("All fully observed 5-minute city totals are identical; training variability is limited.")
+        warnings.append(
+            "All fully observed 5-minute city totals are identical; "
+            "city-total variability is limited even if zone demand changes."
+        )
     if n < 18:
         warnings.append("Observation span is shorter than 60-minute history plus 30-minute targets.")
     for name, rows in splits.items():
@@ -152,6 +166,7 @@ def build_dataset(scenario, coverage, *, start_seconds, end_seconds, tick_second
         schema_version="module2-training-1.0", source_kind=source_kind,
         coverage_evidence=coverage_evidence, start_seconds=start_seconds, end_seconds=end_seconds,
         tick_seconds=tick_seconds, interval_seconds=300, history_intervals=12, target_intervals=6,
+        lag_intervals=list(lag_intervals),
         split_boundaries_seconds=[b1, b2], rows={k: len(v) for k, v in splits.items()},
         excluded=excluded, incomplete_cells=sum(r["demand"] is None for r in aggregates),
         warnings=warnings))
@@ -161,8 +176,12 @@ def write_dataset(dataset, output_dir):
     """Write a new dataset directory; never overwrite an existing result."""
     output = Path(output_dir)
     output.mkdir(parents=True, exist_ok=False)
+    lag_intervals = tuple(dataset["report"].get("lag_intervals", LAGS))
+    if lag_intervals not in (LAGS, FULL_LAGS):
+        raise ValueError("dataset report: unsupported lag intervals")
+    columns = FULL_COLUMNS if lag_intervals == FULL_LAGS else COLUMNS
     for name, rows in dataset["splits"].items():
-        _csv(output / f"{name}.csv", COLUMNS, rows)
+        _csv(output / f"{name}.csv", columns, rows)
     aggregate_rows = [dict(r, is_complete=str(r["is_complete"]).lower()) for r in dataset["aggregates"]]
     _csv(output / "coverage.csv", COVERAGE_COLUMNS,
          ({key: row[key] for key in COVERAGE_COLUMNS} for row in aggregate_rows))
@@ -185,6 +204,7 @@ def dataset_main(argv):
     parser.add_argument("--tick-seconds", type=float)
     parser.add_argument("--source-kind", choices=("real", "synthetic"))
     parser.add_argument("--coverage-evidence")
+    parser.add_argument("--full-lags", action="store_true")
     args = parser.parse_args(argv)
     try:
         if args.coverage_template:
@@ -201,7 +221,8 @@ def dataset_main(argv):
                 coverage = list(reader)
             dataset = build_dataset(scenario, coverage, start_seconds=args.start_seconds,
                                     end_seconds=args.end_seconds, tick_seconds=args.tick_seconds,
-                                    source_kind=args.source_kind, coverage_evidence=args.coverage_evidence)
+                                    source_kind=args.source_kind, coverage_evidence=args.coverage_evidence,
+                                    full_lags=args.full_lags)
             write_dataset(dataset, args.output)
             print(json.dumps(dataset["report"], indent=2))
     except (OSError, ValueError) as exc:

@@ -34,6 +34,22 @@
 구역별 균등 분포도 의미하지 않는다. 외곽 교차로의 구역 귀속 규칙 때문이다.
 전역 난수 상태와 Module 1 런타임 호출 생성 규칙을 사용하지 않는다.
 
+### 변동 수요 평가 시나리오
+
+Module 3·4 비교용 생성기는 5분 단위 `stable`, `trend`, `moving_hotspot`, `shock`,
+`random`을 지원한다. 기존 일정 간격 생성기와 호출 JSON 계약은 유지한다.
+
+```powershell
+.\.venv\Scripts\python.exe -m module2_preprocessing pattern --config configs/module2_pattern_scenario.toml --simulation-config configs/module1_demo.toml --output data/generated/module2_pattern
+.\.venv\Scripts\python.exe -m module2_preprocessing dataset --calls data/generated/module2_pattern/calls.json --coverage data/generated/module2_pattern/coverage.csv --start-seconds 0 --end-seconds 86400 --tick-seconds 0.05 --source-kind synthetic --coverage-evidence "data/generated/module2_pattern/manifest.json" --full-lags --output data/generated/module2_pattern_dataset
+```
+
+출력은 기존 계약의 `calls.json`, 전 구간 생성 완료를 기록한 `coverage.csv`, 종류·seed·범위·호출 수를
+기록한 `manifest.json`이다. `trend` 설정은 `trend_direction="increase"` 또는 `"decrease"`,
+`shock`은 `shock_direction="spike"` 또는 `"drop"`을 추가한다. 같은 설정과 seed는 같은 묶음을
+만든다. `shock`은 시간순 Train/Validation/Test 각 구간에 짧게 나타나며 manifest 값은
+학습 피처로 사용하지 않는다.
+
 ## 학습 데이터셋 생성
 
 처리 의미와 출력 열·JSON 스키마는 [공용 계약 7절](contracts/common_contracts.md#7-module-2--module-3-데이터-처리-기준)이 단일 원본이다.
@@ -53,6 +69,9 @@ Module 1 호출 JSON을 변경하지 않으며 새 라이브러리를 사용하�
 ```powershell
 .\.venv\Scripts\python.exe -m module2_preprocessing dataset --calls data/generated/calls.json --coverage data/generated/coverage.csv --start-seconds 0 --end-seconds 86400 --tick-seconds 0.05 --source-kind synthetic --coverage-evidence "완료를 확인한 생성 실행 기록 또는 수집 로그 위치" --output data/generated/training
 ```
+
+Module 4의 전체 모델 비교처럼 `damped-holt`까지 사용할 데이터는 같은 명령에
+`--full-lags`를 추가한다. 이 경우 CSV가 추측값 없이 `lag_1`~`lag_12` 전체를 포함한다.
 
 실제 호출에는 `--source-kind real`을 명시한다. 한 실행에서 실제·합성 데이터를 혼합하지 않는다.
 근거 문자열을 필수로 저장하지만 외부 수집 로그의 진위까지 자동 검증하지는 않는다.
@@ -79,7 +98,7 @@ from module2_preprocessing import build_inference_features
 
 rows = build_inference_features(
     observed_calls, coverage,
-    prediction_time_seconds=3600, source_kind="synthetic",
+    prediction_time_seconds=3600, source_kind="synthetic", full_lags=True,
 )
 from module3_prediction import predict
 forecasts = [predict(row) for row in rows]
@@ -89,6 +108,7 @@ forecasts = [predict(row) for row in rows]
 파일 생성이나 타깃 계산은 하지 않는다. coverage의 완료 시점이 예측 시각까지임은
 입력 제공자가 확인해야 한다.
 계약 테스트는 저장소에 포함된 Module 3의 공개 `predict()`를 직접 호출한다.
+`full_lags=False`는 기존 5개 lag 형상을 유지하고, `True`는 전체 12개 관측 lag를 반환한다.
 최초 PR #4 head의 소비자 파일로 수행한 임시 검증을 최신 develop의 실제 소비자 검증으로 대체했다.
 추가 환경 변수나 생성 파일 없이 `python -m pytest`로 실행한다.
 
@@ -128,7 +148,7 @@ Module 4 계획·Module 1 재배치 실행은 각 모듈의 구현 및 전체 �
 `dataset/`에는 Train 477행, Validation 90행, Test 90행과 보고서가 있다.
 이는 처리 흐름 확인용이며 시간대별 변동 수요 모델로 생성한 데이터가 아니다.
 
-## 샘플 한계와 변동 데이터 제안
+## 샘플 한계와 변동 데이터
 
 기존 샘플 60건은 0~590초에 10초마다 발생한다. 5분당 도시 전체 30건으로 일정하며,
 과거 60분과 미래 30분을 구성할 수 없어 학습용으로 사용할 수 없다.
@@ -136,11 +156,7 @@ Module 4 계획·Module 1 재배치 실행은 각 모듈의 구현 및 전체 �
 보고서는 완전 관측된 도시 전체 구간의 총 호출량이 일정하면 경고한다.
 구역별 위치가 무작위라도 도시 총량의 시간 변화를 학습하기에는 한계가 있다.
 
-실제 데이터가 없을 때의 후속 생성 방안은 다음과 같다. 아직 구현한 수요 모델은 아니다.
-
-- 설정 파일에서 시간대별 발생률과 구역별 가중치를 지정한다. 출퇴근 피크와 주거·업무 구역 차이를 표현한다.
-- 시드로 고정한 전용 난수 흐름에서 구간별 호출 수와 구간 내 tick 정렬 시각을 추출한다.
-- 구역을 먼저 선택하고 그 구역에 속하는 유효 교차로에서 출발지를 뽑아 외곽 귀속 편향을 통제한다.
-- 목적지도 유효 교차로에서 선택하며 동일 시나리오를 비교 정책에 재사용한다.
-- 최소 여러 날의 시나리오와 복수 시드를 생성한다. 생성 성공한 명시적 기간만 coverage 완료로 기록한다.
-- 합성 데이터는 출처를 표시하고 실제 데이터에서의 예측 성능 근거와 구분한다.
+새 변동 수요 생성기는 구역을 먼저 고른 뒤 해당 구역의 유효 교차로를 선택하고, 전용 seed로
+구간 내 tick 정렬 시각과 목적지를 만든다. 안정·증감 추세·이동 핫스폿·급증/급감·무작위 조건을
+분리해 모델과 정책의 반응을 확인할 수 있다. 이는 실제 수요 성능의 근거가 아니며 최종 평가는
+여러 seed와 실제 데이터로 별도 수행해야 한다.

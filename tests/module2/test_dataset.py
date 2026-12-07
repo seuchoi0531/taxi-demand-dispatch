@@ -40,6 +40,24 @@ def test_lags_rolling_targets_and_boundary_purge():
     assert min(r["prediction_time_seconds"] for r in result["splits"]["validation"]) == 21000
 
 
+def test_complete_lag_option_emits_every_observed_interval():
+    scenario, coverage = inputs()
+    result = build_dataset(
+        scenario,
+        coverage,
+        start_seconds=0,
+        end_seconds=30000,
+        tick_seconds=0.05,
+        source_kind="synthetic",
+        coverage_evidence="Complete full-lag test fixture.",
+        full_lags=True,
+    )
+    row = result["splits"]["train"][0]
+
+    assert [row[f"lag_{lag}"] for lag in range(1, 13)] == list(range(11, -1, -1))
+    assert result["report"]["lag_intervals"] == list(range(1, 13))
+
+
 def test_future_call_changes_targets_but_not_features():
     scenario, coverage = inputs()
     before = build(scenario, coverage)["splits"]["train"][0]

@@ -73,14 +73,21 @@ Module 2는 유한 호출 생성, 수집 누락을 구분하는 집계와 피처
 Module 3는 Module 2 CSV를 검증하여 읽고 60분 평균 baseline과 최근 추세 보정 예측,
 MAE 비교 및 브라우저용 HTML 평가 보고서를 제공합니다.
 [Module 3 사용법](docs/module3_prediction.md)을 참고하세요. Module 4는 현재 관측으로
-FIFO·최근접 택시 배차를 계획하고 9개 구역 예측으로 잔여 택시의 재배치 명령을 만듭니다.
+FIFO·최근접 또는 전역 최소비용 배차를 계획하고 9개 구역 예측으로 탐욕 또는 최소비용 흐름
+재배치 명령을 만듭니다.
 [Module 4 사용법](docs/module4_dispatch.md)을 참고하세요.
 [Module 4 통합 인계 가이드](docs/module4_integration_handoff.md)에는 현재 검증 범위,
 시각화 계획과 Module 1·2 담당자의 후속 구현·테스트 항목을 정리했습니다.
+[Module 3 수요 예측 알고리즘 확장 계획](docs/module3_prediction_extension_plan.md)과
+[Module 4 배차·재배치 알고리즘 확장 계획](docs/module4_dispatch_extension_plan.md)에는
+초기 MVP 이후 추가할 알고리즘, 비교 실험과 장애물 반영 순서를 모듈별로 정리했습니다.
 설정은 `configs/`, 테스트는 `tests/`, 반복 가능한 개발용 실행은 `scripts/`,
 공용 명세와 계약은 `docs/`에서 관리합니다.
 
-학습 수요 모델·Module 4 정책의 최종 평가·비교 실험은 아직 구현하지 않았습니다.
+Module 3 학습 artifact와 Module 4 신규 전략의 단일 합성 시나리오 연결은 구현했습니다.
+Module 3 모델 5종×Module 4 정책 8종의 40개 조합을 5분마다 다시 예측하며 비교하는
+Module 4 보고서도 제공합니다. 여러 시나리오·seed 및 장애물 비용을 반영한 최종 평가·비교
+실험은 아직 구현하지 않았습니다.
 Module 1은 `reposition` 명령의 실제 이동·상태·이벤트·시간·공차 거리 기록을 지원합니다.
 차량 충돌과 교통 신호는 모델링하지 않습니다. 제공된 Unity Asset 대신
 기본 도형을 사용하며 Asset 적용은 후속 작업입니다. 승객 보행·취소도 미구현입니다.

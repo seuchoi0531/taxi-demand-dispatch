@@ -21,10 +21,10 @@
 | 패키지 및 가상환경 관리 방식 | 확정 | 전체 개발 환경과 CI |
 | 의존성 잠금 파일과 갱신 정책 | 미확정 | 재현성, 보안, CI |
 | 개발 환경 설치와 전체 테스트 명령 | 확정 | 개발과 검증 절차 |
-| 시뮬레이션·데이터 생성·학습·평가 명령 | 임시 | Module 1 실행, Module 2 생성·dataset 및 Module 3 기준 예측 평가·HTML 보고서 명령 구현; 모델 학습 명령은 미확정 |
+| 시뮬레이션·데이터 생성·학습·평가 명령 | 임시 | Module 1 실행, Module 2 생성·dataset, Module 3 기준·학습 예측 평가와 보고서 명령; 반복 시나리오 실행은 후속 작업 |
 | 모듈별 공개 진입점 | 임시 | Module 1 facade, Module 2 전처리, Module 3 예측 및 Module 4 `build_plan` API 정의 |
 | 공용 계약의 코드 위치와 표현 방식 | 임시 | Module 1 경계는 기본 자료형, 별도 공용 패키지는 미도입 |
-| 계약 버전과 하위 호환 정책 | 임시 | Module 1 경계 0.1, 기존 순환 이동 API 교체 |
+| 계약 버전과 하위 호환 정책 | 임시 | Module 3 예측 0.1·0.2 병행, Module 4가 두 버전을 전환 기간에 수용 |
 | 시뮬레이션 시간 단위 | 임시 | Module 1 경계는 초와 고정 tick, 통합 전 재검토 |
 | 거리와 이동 시간 계산 방식 | 임시 | 도로 최단 경로·미터·고정 속도, 통합 전 재검토 |
 | 동일 시각 이벤트 처리 순서 | 임시 | Module 1 경계의 명시적 처리 순서 |
@@ -33,8 +33,8 @@
 | 수요 예측 시간 구간 | 확정 | 5분 집계, 과거 60분 피처, 향후 30분의 6개 타깃; 공용 계약 7절 |
 | 재배치 실행 주기 | 임시 | 300초 예측 경계에서 첫 horizon으로 계획, Module 1 실행 및 단일 합성 시나리오 비교 보고서 구현; 여러 seed 평가는 후속 작업 |
 | 공차 시간의 최종 산식 | 미확정 | 평가와 보고 |
-| 예측 및 배차 평가 지표 | 미확정 | Module 3·4와 실험 |
-| 결과·모델·로그 저장 위치와 형식 | 미확정 | 재현성, `.gitignore`, 보고 |
+| 예측 및 배차 평가 지표 | 임시 | Module 3 모델 선택은 Validation 전체 MAE, Poisson deviance·시간은 보조 지표; Module 4 운행 지표는 미확정 |
+| 결과·모델·로그 저장 위치와 형식 | 임시 | Module 3 artifact와 결과는 `data/generated/module3/`, JSON manifest와 원시 JSON·CSV 및 HTML 보고서 사용 |
 | 정적 분석과 자동 포맷 도구 | 미확정 | 로컬 개발과 CI |
 
 ## 3. 결정 원칙
@@ -65,6 +65,63 @@
 ```
 
 ## 5. 확정된 결정
+
+### 2026-12-07 — Module 3 다중 시나리오 비교 seed
+
+- 상태: 확정·구현
+- 결정자: 사용자(seed를 비교 전에 기록하도록 요청), Agent(기존 seed 42를 포함한 반복 평가 묶음 제안)
+- 결정: `configs/module3_scenario_comparison.toml`의 `[42, 43, 44]`를 Module 3 다중 시나리오 비교의 고정 seed로 사용한다. `42`는 단일 재현·스모크 테스트의 기준 seed다.
+- 평가: 보고서는 seed별 지표와 세 seed의 평균·표준편차를 모두 표시한다. Validation 집계로 비교하고 Test 집계는 모델 설정 완료 후 최종 확인에만 사용한다.
+- 집계: 안정, 증가·감소 추세, 이동 핫스폿, 급증·급감, 불규칙의 7개 조건과 세 seed에 같은 가중치를 적용하고 전체 Validation MAE 평균이 가장 낮은 알고리즘을 선정한다.
+- 계약: seed는 Module 2 manifest와 보고서 재현 메타데이터에 기록하되 Module 3 학습 피처로 사용하지 않는다.
+- 재검토 조건: 실제 데이터 반복 구간을 확보하거나 평가 실행 비용 때문에 seed 수를 변경할 때.
+
+### 2026-12-07 — Module 2 변동 수요 평가 시나리오
+
+- 상태: 확정(현재 합성 평가 범위)
+- 결정자: 사용자(Module 3·4를 유의미하게 비교할 Module 2 보완 요청), Agent(기존 호출 계약을 보존하는 묶음 형식 제안)
+- 결정: 5분 단위 `stable`, `trend`, `moving_hotspot`, `shock`, `random` 생성기를 추가한다. 추세는 증가·감소, 돌발은 급증·급감을 명시한다.
+- 계약: Module 1에는 기존 호출 JSON `0.1`만 전달한다. coverage와 시나리오 종류·ID·seed·생성 범위는 별도 묶음과 manifest에 기록하며 예측 피처로 사용하지 않는다.
+- 재현성: 전용 난수 스트림을 사용하고 같은 설정·seed의 호출, coverage와 manifest가 같아야 한다.
+- 호환성: 기존 일정 간격 `generate_scenario()`와 CLI는 변경하지 않고 새 공개 API와 `pattern` CLI를 추가한다.
+- 재검토 조건: 실제 데이터 분포를 확보하거나 도시 구역·시간 해상도·다중 시나리오 분할 규칙을 변경할 때.
+
+### 2026-12-06 — Module 4 5분 반복 계획과 MPC형 다중 horizon 재배치
+
+- 상태: 확정(현재 합성 시나리오 비교 범위)
+- 결정자: 사용자(기존 정책의 5분 재계산과 전체 구간 정책 요청), Agent(현재 계약 안의 receding-horizon 경계와 가중치 제안)
+- 반복 계획: 실험 실행기는 300초마다 현재 공개 관측으로 Module 2 온라인 피처와 Module 3 H1~H6 예측을 새로 만든 뒤 Module 4 계획을 다시 계산한다. 경계 사이의 1초 결정 간격에는 새 waiting 호출만 배차하고 재배치는 만들지 않는다.
+- MPC형 정책: `forecast-mpc-weighted-min-cost-flow`는 H1~H6에 `6:5:4:3:2:1` 가중치를 적용한 구역별 평균 수요로 최소비용 흐름 재배치를 계산한다. 현재 경계의 첫 명령만 실행하고 5분 뒤 다시 푼다.
+- 용어와 한계: 30분 전체 예측과 반복 계획을 사용하지만 미래 차량 위치·운행 완료·공급 상태를 시간축 제약으로 함께 최적화하지 않으므로 완전한 동역학 MPC가 아니라 `MPC-style`로 기록한다.
+- 정보 경계: forecast provider에는 현재 공개 관측만 전달한다. 이전 예측의 H2를 다음 경계 H1로 재사용하지 않으며, 발생하지 않은 미래 호출의 실제값을 입력하지 않는다.
+- 평가: Module 4 보고서는 Module 3 모델 5종×배차 2종×재배치 4종의 40개 조합을 30분 동안 6회 재계획하며 비교한다. 예측 모델에 따라 최적 정책이 달라질 수 있으므로 `rolling-mean-12` 고정 보고서는 대체한다. 단일 시나리오 결과는 최종 정책 순위가 아니다.
+- 재검토 조건: Module 1의 미래 서비스 시간·경로 제약과 Module 3 예측 불확실성 계약이 확정되어 시간 확장 네트워크나 강건 최적화를 구현할 때.
+
+### 2026-12-06 — Module 4 전역 배차와 최소비용 흐름 재배치
+
+- 상태: 확정(장애물 없는 현재 3×3 환경과 단일 시나리오 통합 범위)
+- 결정자: 사용자(Module 4 알고리즘 구현과 Module 3 호환 연결 요청), Agent(기존 계약을 보존하는 전략 경계 제안)
+- 배차: 기존 `nearest-idle`을 유지하고 `global-min-cost`를 추가한다. 전역 배차는 idle 택시 수만큼 FIFO 우선 호출을 먼저 고른 뒤 Hungarian 방식의 이분 매칭으로 총 픽업 비용을 최소화한다. 뒤 호출이 앞 호출을 제치지 않는다.
+- 재배치: `none`, 기존 `forecast-surplus-greedy`, 신규 `forecast-surplus-min-cost-flow`, 후속 `forecast-mpc-weighted-min-cost-flow`를 독립적으로 선택한다. H1 최소비용 흐름은 수요의 올림값으로 만든 구역별 공급·부족 제약 아래 가능한 최대 이동 대수의 총비용을 최소화한다.
+- 비용과 의존성: 새 외부 라이브러리를 추가하지 않고 결정적 Hungarian 배정과 최소비용 흐름을 Module 4에 구현한다. 기본 비용은 현재 Manhattan 거리이며 선택적인 공용 비용 제공자가 도달 불가능 경로를 `None`으로 제외할 수 있다.
+- 계약과 호환성: 전략 인자를 생략한 `build_plan()`은 기존 `module4-plan-0.1` 출력과 동작을 유지한다. 새 전략 조합은 명령·결정 필드가 같은 `module4-plan-0.2`를 사용한다. Module 3의 `0.1`·`0.2` 예측과 명시적 artifact 예측은 같은 Module 4 전략 경계로 연결한다.
+- 평가: 종단 실행기는 기존 최근접·무재배치 대조군과 호출자가 선택한 배차·재배치 조합을 같은 합성 시나리오에서 비교한다. Module 4 비교 보고서는 Module 3 전체 모델×Module 4 전체 정책을 실행하고 서비스 성과와 재배치 효율을 함께 기록한다. 이는 단일 시나리오 통합 검증이며 여러 seed의 최종 정책 평가가 아니다.
+- 재검토 조건: 장애물 계약과 공용 최단 경로 비용 확정, 여러 시나리오·seed 평가, 오래 기다린 호출의 별도 가중 우선권 또는 여러 horizon 재배치 근거가 필요할 때.
+
+### 2026-12-04 — Module 3 학습 모델 확장과 Module 4 호환 경계
+
+- 상태: 확정(Module 3·4 담당 범위), Module 2 입력 확장은 후속 협의
+- 결정자: 사용자(추천안 승인), Agent(호환 가능한 구현 경계 제안)
+- 배경: 기존 두 무학습 예측기에 Damped Holt, Poisson regression, Histogram Gradient Boosting with Poisson loss를 추가하되 Module 2 작업과 충돌하지 않는 Module 3·4 내부 경계가 필요하다.
+- 결정: 신규 모델 식별자는 `damped-holt`, `poisson-regression`, `hist-gradient-boosting-poisson`으로 한다. Poisson과 Histogram Gradient Boosting은 모든 구역이 공유하는 horizon별 direct model 6개를 학습하고 `zone_id`는 one-hot encoding한다. `source_kind`, 시나리오 종류·ID, seed와 `prediction_time_seconds`는 학습 피처로 사용하지 않는다. Damped Holt는 표준 감쇠 추세식을 Module 3에 직접 구현하고 Validation에서 `alpha`, `beta`, `phi`를 선택한다.
+- 평가: Validation 전체 MAE를 모델·하이퍼파라미터 선택의 주 지표로 사용한다. horizon별 MAE, Poisson deviance, 학습·예측 시간은 보조 지표다. Poisson deviance 계산에서만 0 예측을 명시된 작은 양수로 제한하며 실제 예측 출력은 변경하지 않는다. Test는 선택 완료 후 최종 비교에만 사용한다.
+- artifact: 학습 모델은 호출자가 명시한 artifact만 사용한다. `data/generated/module3/` 아래에 모델 파일과 JSON manifest를 저장하며 자동으로 최신 artifact를 탐색하지 않는다. 신뢰할 수 없는 외부 artifact를 로드하지 않는다.
+- 의존성: Python 3.13을 지원하고 BSD-3-Clause인 `scikit-learn` 1.9 계열을 사용한다. Damped Holt를 위해 `statsmodels`는 추가하지 않는다.
+- 출력 계약: 기존 기준 예측기의 `module3-forecast-0.1` 재현 경로를 유지하고 신규 공통 경계는 `module3-forecast-0.2`를 사용한다. Module 4는 전환 기간에 0.1과 0.2를 모두 수용하며 모델 내부나 artifact에 의존하지 않는다. 9개 구역 예측은 같은 모델과 예측 시각을 사용한다. `forecast-surplus-*`는 H1을 소비하고 MPC형 정책은 H1~H6을 소비한다.
+- 검토한 대안: 구역·horizon별 54개 모델은 표본 분산과 artifact 복잡도가 커 제외했다. raw 시뮬레이션 시각과 실험 메타데이터를 피처로 사용하는 방식은 시나리오 식별과 시간 길이에 대한 의존을 피하기 위해 제외했다. 기존 0.1을 즉시 교체하는 방식은 현재 Module 4와 재현 경로를 깨므로 제외했다.
+- 영향받는 모듈과 문서: Module 3 예측·학습·평가·보고, Module 4 예측 검증, 공용 계약 8절, 예측 JSON schema, Module 3·4와 계약 테스트, `pyproject.toml`.
+- 호환성 또는 전환 계획: 현재 `predict()`와 `evaluate()` 및 `recent-trend` 기본값은 유지한다. 학습 모델은 별도 Predictor와 artifact 경로로 호출한다. Damped Holt의 공개 CSV·온라인 연결은 Module 2가 연속 `lag_1`~`lag_12`를 제공한 뒤 완료하며 누락 lag를 추측하지 않는다.
+- 재검토 조건: Module 2 연속 lag 및 시나리오 manifest 확정, 실제 데이터 평가, Module 4 확장 정책 구현, 반복 실험에서 다른 선택 지표가 필요하다는 근거가 확인될 때.
 
 ### 2026-11-12 — Module 1 재배치 인계 구현
 

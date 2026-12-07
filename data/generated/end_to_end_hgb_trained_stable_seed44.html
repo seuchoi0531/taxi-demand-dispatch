@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Module 1-4 통합 평가</title>
+<style>
+:root{--bg:#f4f6f8;--panel:#fff;--text:#17202a;--muted:#66717f;--line:#dce2e8;--accent:#2563eb}
+*{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,"Segoe UI",sans-serif;line-height:1.5}
+main{width:min(1080px,calc(100% - 32px));margin:32px auto 64px} h1,h2,h3,p{margin-top:0}
+.hero,.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:22px;margin-bottom:16px}
+.hero{border-left:6px solid var(--accent)} .scope{color:var(--muted)}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-top:18px} .card{background:var(--bg);border-radius:10px;padding:14px}
+.card span{display:block;color:var(--muted)} .card strong{font-size:1.45rem}
+.zones{display:grid;grid-template-columns:repeat(3,1fr);gap:10px} .zone{padding:13px;border:1px solid var(--line);border-radius:10px}
+.zone h3{margin-bottom:8px} .zone p{display:flex;justify-content:space-between;margin:3px 0;color:var(--muted)}
+table{width:100%;border-collapse:collapse} th,td{padding:9px 10px;border-bottom:1px solid var(--line);text-align:right} th:first-child,td:first-child{text-align:left}
+code,pre{font-family:ui-monospace,Consolas,monospace}
+pre{overflow:auto;background:#111827;color:#e5e7eb;padding:16px;border-radius:10px;font-size:.8rem} li{margin:7px 0}
+@media(max-width:700px){.cards,.zones{grid-template-columns:1fr} main{width:calc(100% - 20px);margin-top:12px}}
+</style></head><body><main>
+<section class="hero"><h1>Module 1–4 정책 비교 실험</h1>
+<p class="scope">단일 합성 시나리오에서 예측 사용 정책과 미사용 대조군의 실행 결과를 비교합니다. 통합 완료 판정이나 실제 데이터에서의 성능을 의미하지 않습니다.</p>
+<div class="cards"><div class="card"><span>알고리즘</span><strong>hist-gradient-boosting-poisson</strong></div>
+<div class="card"><span>H1 forecast MAE</span><strong>0.182</strong></div>
+<div class="card"><span>Policy</span><strong>global-min-cost+forecast-surplus-reposition</strong></div><div class="card"><span>시나리오</span><strong>stable</strong><small>seed 44</small></div><div class="card"><span>Validation MAE</span><strong>0.198</strong></div></div></section>
+<section class="panel"><h2>정책 비교</h2><table><thead><tr><th>Metric</th><th>global-min-cost</th><th>global-min-cost+forecast-surplus-reposition</th></tr></thead><tbody><tr><td>Completed live calls</td><td>72</td><td>72</td></tr><tr><td>Mean live wait (s)</td><td>7.99</td><td>7.99</td></tr><tr><td>Total live wait (s)</td><td>575.27</td><td>575.27</td></tr><tr><td>Pickup distance (m)</td><td>2600.00</td><td>2600.00</td></tr><tr><td>Empty distance (m)</td><td>2600.00</td><td>2600.00</td></tr><tr><td>Idle time (s)</td><td>4123.67</td><td>4123.67</td></tr><tr><td>Pickup travel time (s)</td><td>537.67</td><td>537.67</td></tr><tr><td>Occupied time (s)</td><td>738.67</td><td>738.67</td></tr><tr><td>Reposition commands</td><td>0</td><td>0</td></tr><tr><td>Reposition distance (m)</td><td>0</td><td>0</td></tr><tr><td>Reposition time (s)</td><td>0.00</td><td>0.00</td></tr><tr><td>Wait saved vs control (s)</td><td>0.00</td><td>0.00</td></tr><tr><td>Rejected commands</td><td>0</td><td>0</td></tr></tbody></table></section>
+<section class="panel"><h2>구역별 과거·예측·실제 H1 수요</h2><p class="scope">H1은 t=3600부터 5분 구간입니다.</p><div class="zones"><article class="zone"><h3>zone-0-0</h3><p>history <strong>14</strong></p><p>forecast <strong>1.11</strong></p><p>actual <strong>1</strong></p></article><article class="zone"><h3>zone-0-1</h3><p>history <strong>15</strong></p><p>forecast <strong>1.08</strong></p><p>actual <strong>1</strong></p></article><article class="zone"><h3>zone-0-2</h3><p>history <strong>14</strong></p><p>forecast <strong>1.11</strong></p><p>actual <strong>1</strong></p></article><article class="zone"><h3>zone-1-0</h3><p>history <strong>14</strong></p><p>forecast <strong>1.13</strong></p><p>actual <strong>1</strong></p></article><article class="zone"><h3>zone-1-1</h3><p>history <strong>36</strong></p><p>forecast <strong>2.99</strong></p><p>actual <strong>3</strong></p></article><article class="zone"><h3>zone-1-2</h3><p>history <strong>12</strong></p><p>forecast <strong>1.13</strong></p><p>actual <strong>1</strong></p></article><article class="zone"><h3>zone-2-0</h3><p>history <strong>13</strong></p><p>forecast <strong>1.10</strong></p><p>actual <strong>1</strong></p></article><article class="zone"><h3>zone-2-1</h3><p>history <strong>14</strong></p><p>forecast <strong>1.16</strong></p><p>actual <strong>2</strong></p></article><article class="zone"><h3>zone-2-2</h3><p>history <strong>12</strong></p><p>forecast <strong>1.12</strong></p><p>actual <strong>1</strong></p></article></div></section>
+<section class="panel"><h2>재배치 결정</h2><ul><li>재배치 없음</li></ul></section>
+<section class="panel"><details><summary>원본 평가 JSON</summary><pre>{
+  &quot;schema_version&quot;: &quot;end-to-end-evaluation-0.2&quot;,
+  &quot;scope&quot;: &quot;Patterned synthetic scenario policy comparison&quot;,
+  &quot;model&quot;: &quot;hist-gradient-boosting-poisson&quot;,
+  &quot;artifact&quot;: null,
+  &quot;scenario&quot;: &quot;stable&quot;,
+  &quot;seed&quot;: 44,
+  &quot;scenario_manifest_id&quot;: &quot;stable-288x12-seed-44&quot;,
+  &quot;source_live_start_seconds&quot;: 73200,
+  &quot;dispatch_strategy&quot;: &quot;global-min-cost&quot;,
+  &quot;reposition_strategy&quot;: &quot;forecast-surplus-greedy&quot;,
+  &quot;prediction_time_seconds&quot;: 3600,
+  &quot;evaluation_end_seconds&quot;: 5400,
+  &quot;history&quot;: {
+    &quot;interval_seconds&quot;: 300,
+    &quot;interval_count&quot;: 12,
+    &quot;call_count&quot;: 144,
+    &quot;calls_by_zone&quot;: {
+      &quot;zone-0-0&quot;: 14,
+      &quot;zone-0-1&quot;: 15,
+      &quot;zone-0-2&quot;: 14,
+      &quot;zone-1-0&quot;: 14,
+      &quot;zone-1-1&quot;: 36,
+      &quot;zone-1-2&quot;: 12,
+      &quot;zone-2-0&quot;: 13,
+      &quot;zone-2-1&quot;: 14,
+      &quot;zone-2-2&quot;: 12
+    }
+  },
+  &quot;evaluation_call_count&quot;: 72,
+  &quot;forecast_h1&quot;: {
+    &quot;zone-0-0&quot;: 1.1087970812882117,
+    &quot;zone-0-1&quot;: 1.084249086702551,
+    &quot;zone-0-2&quot;: 1.105952167033269,
+    &quot;zone-1-0&quot;: 1.1339528458422596,
+    &quot;zone-1-1&quot;: 2.994056185579692,
+    &quot;zone-1-2&quot;: 1.1329631438530707,
+    &quot;zone-2-0&quot;: 1.100675723117004,
+    &quot;zone-2-1&quot;: 1.1550717082395328,
+    &quot;zone-2-2&quot;: 1.1186127369905698
+  },
+  &quot;actual_h1&quot;: {
+    &quot;zone-0-0&quot;: 1,
+    &quot;zone-0-1&quot;: 1,
+    &quot;zone-0-2&quot;: 1,
+    &quot;zone-1-0&quot;: 1,
+    &quot;zone-1-1&quot;: 3,
+    &quot;zone-1-2&quot;: 1,
+    &quot;zone-2-0&quot;: 1,
+    &quot;zone-2-1&quot;: 2,
+    &quot;zone-2-2&quot;: 1
+  },
+  &quot;forecast_h1_mae&quot;: 0.18178609900085677,
+  &quot;training_validation_mae&quot;: 0.19788434971840863,
+  &quot;training_hyperparameters&quot;: {
+    &quot;learning_rate&quot;: 0.05,
+    &quot;max_iter&quot;: 150,
+    &quot;max_leaf_nodes&quot;: 7,
+    &quot;min_samples_leaf&quot;: 5,
+    &quot;l2_regularization&quot;: 0.0
+  },
+  &quot;replan_count&quot;: 6,
+  &quot;reposition_plan&quot;: {
+    &quot;schema_version&quot;: &quot;module4-plan-0.2&quot;,
+    &quot;policy&quot;: &quot;global-min-cost+forecast-surplus-reposition&quot;,
+    &quot;time_seconds&quot;: 3600.0,
+    &quot;commands&quot;: [],
+    &quot;decisions&quot;: []
+  },
+  &quot;reposition_decisions&quot;: [],
+  &quot;forecast_policy&quot;: {
+    &quot;policy&quot;: &quot;global-min-cost+forecast-surplus-reposition&quot;,
+    &quot;completed_live_calls&quot;: 72,
+    &quot;pending_live_calls&quot;: 0,
+    &quot;mean_live_wait_seconds&quot;: 7.989814814812348,
+    &quot;max_live_wait_seconds&quot;: 27.89999999999418,
+    &quot;total_live_wait_seconds&quot;: 575.2666666664891,
+    &quot;pickup_distance_m&quot;: 2600.0,
+    &quot;fleet_distance_m&quot;: 6179.9999999992615,
+    &quot;empty_distance_m&quot;: 2599.9999999996517,
+    &quot;idle_seconds&quot;: 4123.666666681667,
+    &quot;pickup_seconds&quot;: 537.6666666665237,
+    &quot;occupied_seconds&quot;: 738.666666666134,
+    &quot;reposition_seconds&quot;: 0.0,
+    &quot;rejected_commands&quot;: 0,
+    &quot;reposition_commands&quot;: 0,
+    &quot;reposition_distance_m&quot;: 0,
+    &quot;wait_seconds_saved_vs_control&quot;: 0.0
+  },
+  &quot;control_policy&quot;: {
+    &quot;policy&quot;: &quot;global-min-cost&quot;,
+    &quot;completed_live_calls&quot;: 72,
+    &quot;pending_live_calls&quot;: 0,
+    &quot;mean_live_wait_seconds&quot;: 7.989814814812348,
+    &quot;max_live_wait_seconds&quot;: 27.89999999999418,
+    &quot;total_live_wait_seconds&quot;: 575.2666666664891,
+    &quot;pickup_distance_m&quot;: 2600.0,
+    &quot;fleet_distance_m&quot;: 6179.9999999992615,
+    &quot;empty_distance_m&quot;: 2599.9999999996517,
+    &quot;idle_seconds&quot;: 4123.666666681667,
+    &quot;pickup_seconds&quot;: 537.6666666665237,
+    &quot;occupied_seconds&quot;: 738.666666666134,
+    &quot;reposition_seconds&quot;: 0.0,
+    &quot;rejected_commands&quot;: 0,
+    &quot;reposition_commands&quot;: 0,
+    &quot;reposition_distance_m&quot;: 0,
+    &quot;wait_seconds_saved_vs_control&quot;: 0.0
+  }
+}</pre></details></section>
+</main></body></html>

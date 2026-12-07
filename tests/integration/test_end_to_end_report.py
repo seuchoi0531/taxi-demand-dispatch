@@ -9,8 +9,10 @@ from scripts.evaluate_end_to_end import evaluate_scenario, write_html_report
 
 class _ArtifactPredictor:
     model_id = "hist-gradient-boosting-poisson"
+    lag_columns = tuple(f"lag_{index}" for index in range(1, 13))
 
     def predict(self, features):
+        assert all(name in features for name in self.lag_columns)
         prediction_time = features["prediction_time_seconds"]
         return {
             "schema_version": "module3-forecast-0.2",
@@ -71,7 +73,42 @@ def test_evaluation_report_exposes_policy_results_without_completion_gates(
     assert second.name == "integration_2.html"
     document = first.read_text(encoding="utf-8")
     assert "Module 1–4 정책 비교 실험" in document
-    assert "통합 완료 판정이나 실제 데이터의 모델 일반화 성능을 의미하지 않습니다" in document
+    assert "통합 완료 판정이나 실제 데이터에서의 성능을 의미하지 않습니다" in document
+    assert "<span>알고리즘</span>" in document
     assert "통합 완료 판정 조건" not in document
     assert ">PASS<" not in document
     assert "원본 평가 JSON" in document
+
+
+def test_pattern_scenario_uses_seed_and_same_dispatch_control(monkeypatch):
+    monkeypatch.setattr(
+        "scripts.evaluate_end_to_end.load_artifact",
+        lambda path: SimpleNamespace(predictor=_ArtifactPredictor()),
+    )
+    monkeypatch.setattr(
+        "scripts.evaluate_end_to_end.PATTERN_EVALUATION_SECONDS", 300
+    )
+
+    result = evaluate_scenario(
+        artifact="trusted-artifact",
+        scenario="shock-drop",
+        seed=44,
+        dispatch_strategy="global-min-cost",
+        reposition_strategy="forecast-surplus-greedy",
+    )
+
+    assert result["schema_version"] == "end-to-end-evaluation-0.2"
+    assert result["scenario"] == "shock-drop"
+    assert result["seed"] == 44
+    assert result["scenario_manifest_id"].endswith("seed-44")
+    assert result["evaluation_call_count"] > 0
+    assert result["replan_count"] == 1
+    assert result["control_policy"]["policy"] == "global-min-cost"
+    assert result["forecast_policy"]["reposition_commands"] == len(
+        result["reposition_decisions"]
+    )
+
+
+def test_scenario_hgb_training_requires_scenario():
+    with pytest.raises(ValueError, match="requires scenario"):
+        evaluate_scenario(train_scenario_hgb=True)

@@ -1,0 +1,8 @@
+# Module 2 변동 시나리오를 사용하는 Module 3 비교 실험의 고정 seed 목록.
+# 42는 단일 재현·스모크 테스트에도 사용하며, 정식 비교는 세 seed를 모두 집계한다.
+schema_version = "module3-scenario-comparison-0.1"
+seeds = [42, 43, 44]
+interval_count = 288
+base_calls_per_interval = 12
+start_seconds = 0
+tick_seconds = 0.05

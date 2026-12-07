@@ -28,7 +28,7 @@ from .training import (
     validate_training_rows,
 )
 
-COMPARISON_SCHEMA_VERSION = "module3-comparison-report-0.1"
+COMPARISON_SCHEMA_VERSION = "module3-comparison-report-0.2"
 ALL_MODELS = (*MODELS, *EXTENDED_MODELS)
 MODEL_LABELS = {
     "rolling-mean-12": "과거 60분 평균",
@@ -96,8 +96,15 @@ def evaluate_algorithms(train_rows, validation_rows, test_rows):
     results = []
     for model_id in MODELS:
         predictor = _LegacyPredictor(model_id=model_id, lag_columns=lag_columns)
+        validation_metrics = evaluate_predictor(validation_rows, predictor)
         metrics = evaluate_predictor(test_rows, predictor)
-        results.append(_evaluated_result(model_id, metrics))
+        results.append(
+            _evaluated_result(
+                model_id,
+                metrics,
+                validation_mae=validation_metrics["overall_mae"],
+            )
+        )
 
     for model_id in EXTENDED_MODELS:
         if model_id == DAMPED_HOLT_MODEL and lag_columns != FULL_LAG_COLUMNS:
@@ -133,7 +140,7 @@ def evaluate_algorithms(train_rows, validation_rows, test_rows):
         )
 
     evaluated = [item for item in results if item["status"] == "evaluated"]
-    best = min(evaluated, key=lambda item: (item["overall_mae"], item["model"]))
+    best = min(evaluated, key=lambda item: (item["validation_mae"], item["model"]))
     sources = sorted({row["source_kind"] for row in (*train_rows, *validation_rows, *test_rows)})
     warnings = []
     if "synthetic" in sources:
@@ -147,7 +154,9 @@ def evaluate_algorithms(train_rows, validation_rows, test_rows):
         )
     return {
         "schema_version": COMPARISON_SCHEMA_VERSION,
-        "selection_policy": "extended models tune on validation; all reported metrics use test only",
+        "selection_policy": (
+            "all models are selected by validation MAE; test metrics are final confirmation only"
+        ),
         "primary_metric": "mean_absolute_error",
         "secondary_metric": "mean_poisson_deviance",
         "lag_columns": list(lag_columns),
@@ -176,6 +185,7 @@ def evaluate_algorithms(train_rows, validation_rows, test_rows):
             },
         },
         "best_model": best["model"],
+        "best_validation_mae": best["validation_mae"],
         "best_overall_mae": best["overall_mae"],
         "models": results,
         "warnings": warnings,
@@ -204,7 +214,7 @@ def build_comparison_html(result):
     evaluated = [item for item in models if item["status"] == "evaluated"]
     baseline = next(item for item in models if item["model"] == ROLLING_MEAN_MODEL)
     best = next(item for item in models if item["model"] == result["best_model"])
-    max_mae = max(item["overall_mae"] for item in evaluated) or 1.0
+    max_mae = max(item["validation_mae"] for item in evaluated) or 1.0
 
     model_rows = []
     bars = []
@@ -224,12 +234,12 @@ def build_comparison_html(result):
             "</tr>"
         )
         if item["status"] == "evaluated":
-            width = item["overall_mae"] / max_mae * 100
+            width = item["validation_mae"] / max_mae * 100
             bars.append(
                 "<div class=\"bar-row\">"
                 f"<span>{html.escape(item['label'])}</span>"
                 f"<div class=\"bar-track\"><i style=\"width:{width:.3f}%\"></i></div>"
-                f"<strong>{_number(item['overall_mae'])}</strong>"
+                f"<strong>{_number(item['validation_mae'])}</strong>"
                 "</div>"
             )
 
@@ -254,10 +264,10 @@ def build_comparison_html(result):
         result, ensure_ascii=False, separators=(",", ":"), allow_nan=False
     ).replace("</", "<\\/")
     improvement = (
-        (baseline["overall_mae"] - best["overall_mae"])
-        / baseline["overall_mae"]
+        (baseline["validation_mae"] - best["validation_mae"])
+        / baseline["validation_mae"]
         * 100
-        if baseline["overall_mae"]
+        if baseline["validation_mae"]
         else 0.0
     )
     test_split = result["splits"]["test"]
@@ -291,16 +301,16 @@ td small {{ display:block; margin-top:3px; }} .status.evaluated {{ color:var(--o
 <main>
   <header>
     <h1>Module 3 알고리즘 비교 보고서</h1>
-    <p class="subtitle">구현된 다섯 알고리즘을 동일한 Test 구간에서 비교합니다.</p>
+    <p class="subtitle">동일한 Validation으로 알고리즘을 선정하고 Test는 최종 확인에만 사용합니다.</p>
   </header>
   <section class="summary" aria-label="비교 요약">
-    <div class="card"><span>최저 Test MAE</span><strong>{_number(best['overall_mae'])}</strong><small>{html.escape(best['label'])}</small></div>
+    <div class="card"><span>선정 Validation MAE</span><strong>{_number(best['validation_mae'])}</strong><small>{html.escape(best['label'])}</small></div>
     <div class="card"><span>기준선 대비 개선</span><strong>{_number(improvement)}%</strong><small>{html.escape(baseline['label'])} 기준</small></div>
     <div class="card"><span>Test 행</span><strong>{test_split['rows']}</strong><small>{test_split['time_range_seconds'][0]}~{test_split['time_range_seconds'][1]}초</small></div>
     <div class="card"><span>평가 완료</span><strong>{len(evaluated)}/{len(models)}</strong><small>전체 구현 알고리즘</small></div>
   </section>
   <section class="panel">
-    <h2>전체 Test MAE</h2>
+    <h2>전체 Validation MAE</h2>
     {''.join(bars)}
     <p class="subtitle">낮을수록 좋습니다. 평가 불가 모델은 아래 비교표에 사유와 함께 표시됩니다.</p>
   </section>
@@ -322,8 +332,8 @@ td small {{ display:block; margin-top:3px; }} .status.evaluated {{ color:var(--o
     <h2>평가 방식</h2>
     <div class="method">
       <div><strong>Train</strong><p>학습 모델의 파라미터 추정에 사용합니다.</p></div>
-      <div><strong>Validation</strong><p>확장 모델의 하이퍼파라미터 선택에만 사용합니다.</p></div>
-      <div><strong>Test</strong><p>모델 선택과 학습 이후 최종 비교 지표만 계산합니다.</p></div>
+      <div><strong>Validation</strong><p>하이퍼파라미터와 최종 알고리즘 선정에 사용합니다.</p></div>
+      <div><strong>Test</strong><p>선정 완료 이후 최종 성능을 확인하는 데만 사용합니다.</p></div>
     </div>
   </section>
   <section class="panel warning">

@@ -66,6 +66,9 @@ def test_comparison_report_evaluates_every_model_with_complete_lags():
     assert [item["model"] for item in result["models"]] == list(ALL_MODELS)
     assert {item["status"] for item in result["models"]} == {"evaluated"}
     assert all(item["overall_mae"] >= 0 for item in result["models"])
+    assert all(item["validation_mae"] >= 0 for item in result["models"])
+    expected = min(result["models"], key=lambda item: (item["validation_mae"], item["model"]))
+    assert result["best_model"] == expected["model"]
     document = build_comparison_html(result)
     assert document.startswith("<!doctype html>")
     assert all(model in document for model in ALL_MODELS)

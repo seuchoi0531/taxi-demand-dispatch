@@ -84,6 +84,20 @@ pyrepo -m module2_preprocessing --config configs/module2_scenario.toml --output 
 pyrepo -m module1_simulation --scenario data/generated/module2_calls.json
 ```
 
+Module 3·4 비교용 24시간 변동 수요 묶음은 다음과 같이 생성한다.
+
+```powershell
+pyrepo -m module2_preprocessing pattern --config configs/module2_pattern_scenario.toml --simulation-config configs/module1_demo.toml --output data/generated/module2_pattern
+pyrepo -m module2_preprocessing dataset --calls data/generated/module2_pattern/calls.json --coverage data/generated/module2_pattern/coverage.csv --start-seconds 0 --end-seconds 86400 --tick-seconds 0.05 --source-kind synthetic --coverage-evidence "data/generated/module2_pattern/manifest.json" --full-lags --output data/generated/module2_pattern_dataset
+```
+
+Module 2의 7개 수요 상황과 고정 seed `42, 43, 44`에서 Module 3 전체 알고리즘을
+비교하고 Validation MAE 평균으로 하나를 선정한다.
+
+```powershell
+pyrepo -m module3_prediction.scenario_comparison_report --config configs/module3_scenario_comparison.toml --output data/generated/module3_scenario_comparison.html
+```
+
 coverage 템플릿과 학습·검증·테스트 데이터셋을 만든다.
 
 ```bash

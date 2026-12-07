@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import html
 import json
 import re
 import textwrap
@@ -16,6 +17,11 @@ from matplotlib.patches import Rectangle
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_MODULE3_REPORT = ROOT / "data/generated/module3_scenario_comparison.html"
 DEFAULT_MODULE4_REPORT = ROOT / "data/generated/module4_scenario_policy_comparison.html"
+DEFAULT_END_TO_END_REPORTS = (
+    ROOT / "data/generated/end_to_end_hgb_trained_shock_drop_seed44.html",
+    ROOT / "data/generated/end_to_end_hgb_trained_moving_hotspot_seed44.html",
+    ROOT / "data/generated/end_to_end_hgb_trained_stable_seed44.html",
+)
 DEFAULT_OUTPUT_DIR = ROOT / "data/generated/presentation_charts"
 
 BACKGROUND = "#F8FAFC"
@@ -45,6 +51,14 @@ def _load_embedded_json(report_path: Path, element_id: str) -> dict:
     if match is None:
         raise ValueError(f"{report_path}에서 {element_id!r} 데이터를 찾지 못했습니다.")
     return json.loads(match.group(1))
+
+
+def _load_end_to_end_json(report_path: Path) -> dict:
+    source = report_path.read_text(encoding="utf-8")
+    match = re.search(r"<pre>(.*?)</pre>", source, re.DOTALL)
+    if match is None:
+        raise ValueError(f"{report_path}에서 원본 평가 JSON을 찾지 못했습니다")
+    return json.loads(html.unescape(match.group(1)))
 
 
 def _wrapped(value: str, width: int = 18) -> str:
@@ -317,12 +331,137 @@ def create_module4_chart(report_path: Path, output_dir: Path) -> list[Path]:
     return _save_figure(fig, output_dir, "module4_scenario_policy_selection")
 
 
+def create_end_to_end_chart(report_paths: tuple[Path, ...], output_dir: Path) -> list[Path]:
+    data = [_load_end_to_end_json(path) for path in report_paths]
+    scenario_order = ("shock-drop", "moving-hotspot", "stable")
+    by_scenario = {item["scenario"]: item for item in data}
+    if set(by_scenario) != set(scenario_order):
+        raise ValueError(
+            "end-to-end reports: expected shock-drop, moving-hotspot, and stable"
+        )
+    rows = [by_scenario[scenario] for scenario in scenario_order]
+    labels = ["shock-drop", "moving-hotspot", "stable"]
+    control_wait = [item["control_policy"]["mean_live_wait_seconds"] for item in rows]
+    forecast_wait = [item["forecast_policy"]["mean_live_wait_seconds"] for item in rows]
+    wait_saved = [
+        item["forecast_policy"]["wait_seconds_saved_vs_control"] for item in rows
+    ]
+    reposition_commands = [
+        item["forecast_policy"]["reposition_commands"] for item in rows
+    ]
+    reposition_distance = [
+        item["forecast_policy"]["reposition_distance_m"] for item in rows
+    ]
+
+    fig = plt.figure(figsize=(16, 9), facecolor=BACKGROUND)
+    axis = fig.add_axes((0.10, 0.26, 0.55, 0.53))
+    summary = fig.add_axes((0.68, 0.25, 0.29, 0.55))
+    fig.text(
+        0.06,
+        0.93,
+        "종단 평가: 시나리오에 따른 재배치 동작",
+        fontsize=28,
+        fontweight="bold",
+        color=TEXT,
+    )
+    fig.text(
+        0.06,
+        0.875,
+        "HGB + global-min-cost + forecast-surplus-greedy · seed 44 · 5분마다 재계산",
+        fontsize=15,
+        color=MUTED,
+    )
+
+    positions = list(range(len(labels)))
+    height = 0.30
+    control_bars = axis.barh(
+        [position - height / 2 for position in positions],
+        control_wait,
+        height=height,
+        color=OTHER,
+        label="재배치 없음",
+    )
+    forecast_bars = axis.barh(
+        [position + height / 2 for position in positions],
+        forecast_wait,
+        height=height,
+        color=HIGHLIGHT,
+        label="예측 기반 재배치",
+    )
+    axis.set_yticks(positions, labels)
+    axis.invert_yaxis()
+    axis.set_xlim(0, max(control_wait) * 1.18)
+    axis.set_xlabel("평균 승객 대기시간 (초) · 낮을수록 좋음", color=MUTED)
+    axis.set_title("동일 시나리오의 대조군 비교", loc="left", fontsize=18, fontweight="bold", color=TEXT)
+    axis.grid(axis="x", color=GRID, linewidth=0.8)
+    axis.set_axisbelow(True)
+    axis.legend(frameon=False, loc="lower right")
+    for spine in axis.spines.values():
+        spine.set_visible(False)
+    for bars in (control_bars, forecast_bars):
+        for bar in bars:
+            value = bar.get_width()
+            axis.text(
+                value + max(control_wait) * 0.018,
+                bar.get_y() + bar.get_height() / 2,
+                f"{value:.2f}s",
+                va="center",
+                fontsize=12,
+                color=TEXT,
+            )
+
+    summary.axis("off")
+    summary.set_title("재배치 결과", loc="left", fontsize=18, fontweight="bold", color=TEXT)
+    summary.text(0.00, 0.91, "시나리오", color=MUTED, fontsize=11)
+    summary.text(0.68, 0.91, "명령 / 거리", color=MUTED, fontsize=11, ha="center")
+    summary.text(1.00, 0.91, "총 대기 절감", color=MUTED, fontsize=11, ha="right")
+    for index, (label, commands, distance, saved) in enumerate(
+        zip(labels, reposition_commands, reposition_distance, wait_saved)
+    ):
+        y = 0.75 - index * 0.27
+        summary.axhline(y + 0.12, color=GRID, linewidth=0.8)
+        summary.text(0.00, y, label, color=TEXT, fontsize=12, fontweight="bold")
+        summary.text(
+            0.68,
+            y,
+            f"{commands}회 / {distance:.0f}m",
+            color=TEXT,
+            fontsize=13,
+            ha="center",
+        )
+        summary.text(
+            1.00,
+            y,
+            f"{saved:.0f}초",
+            color=HIGHLIGHT if saved > 0 else MUTED,
+            fontsize=13,
+            fontweight="bold" if saved > 0 else "normal",
+            ha="right",
+        )
+
+    fig.text(
+        0.06,
+        0.075,
+        "수요 변화가 있을 때는 재배치가 실행되었고, stable에서는 불필요한 재배치를 수행하지 않았습니다.",
+        fontsize=12,
+        color=MUTED,
+    )
+    return _save_figure(fig, output_dir, "end_to_end_scenario_comparison")
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Module 3·4 HTML 보고서에서 발표용 그래프를 새로 생성합니다."
     )
     parser.add_argument("--module3-report", type=Path, default=DEFAULT_MODULE3_REPORT)
     parser.add_argument("--module4-report", type=Path, default=DEFAULT_MODULE4_REPORT)
+    parser.add_argument(
+        "--end-to-end-reports",
+        type=Path,
+        nargs=3,
+        default=DEFAULT_END_TO_END_REPORTS,
+        metavar=("SHOCK_DROP", "MOVING_HOTSPOT", "STABLE"),
+    )
     parser.add_argument("--output-dir", type=Path, default=DEFAULT_OUTPUT_DIR)
     return parser.parse_args()
 
@@ -333,6 +472,7 @@ def main() -> None:
     outputs = [
         *create_module3_chart(args.module3_report, args.output_dir),
         *create_module4_chart(args.module4_report, args.output_dir),
+        *create_end_to_end_chart(tuple(args.end_to_end_reports), args.output_dir),
     ]
     for output in outputs:
         print(output)

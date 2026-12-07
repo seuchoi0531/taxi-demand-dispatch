@@ -594,8 +594,8 @@ def build_html_report(result):
         for item in result["reposition_decisions"]
     )
     scenario_card = (
-        f'<div class="card"><span>시나리오</span><strong>{escape(result["scenario"])}</strong>'
-        f'<small>seed {result["seed"]}</small></div>'
+        f'<div class="card"><span>시나리오</span><strong>{escape(result["scenario"])}'
+        f' · seed {result["seed"]}</strong></div>'
         if result.get("scenario") is not None
         else ""
     )
@@ -615,20 +615,20 @@ def build_html_report(result):
 main{{width:min(1080px,calc(100% - 32px));margin:32px auto 64px}} h1,h2,h3,p{{margin-top:0}}
 .hero,.panel{{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:22px;margin-bottom:16px}}
 .hero{{border-left:6px solid var(--accent)}} .scope{{color:var(--muted)}}
-.cards{{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-top:18px}} .card{{background:var(--bg);border-radius:10px;padding:14px}}
-.card span{{display:block;color:var(--muted)}} .card strong{{font-size:1.45rem}}
+.cards{{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:18px}} .card{{background:var(--bg);border-radius:10px;padding:14px;min-width:0}}
+.card-wide{{grid-column:1/-1}} .card span{{display:block;color:var(--muted)}} .card strong{{display:block;font-size:1.45rem;overflow-wrap:anywhere}}
 .zones{{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}} .zone{{padding:13px;border:1px solid var(--line);border-radius:10px}}
 .zone h3{{margin-bottom:8px}} .zone p{{display:flex;justify-content:space-between;margin:3px 0;color:var(--muted)}}
 table{{width:100%;border-collapse:collapse}} th,td{{padding:9px 10px;border-bottom:1px solid var(--line);text-align:right}} th:first-child,td:first-child{{text-align:left}}
 code,pre{{font-family:ui-monospace,Consolas,monospace}}
 pre{{overflow:auto;background:#111827;color:#e5e7eb;padding:16px;border-radius:10px;font-size:.8rem}} li{{margin:7px 0}}
-@media(max-width:700px){{.cards,.zones{{grid-template-columns:1fr}} main{{width:calc(100% - 20px);margin-top:12px}}}}
+@media(max-width:700px){{.cards,.zones{{grid-template-columns:1fr}} .card-wide{{grid-column:auto}} main{{width:calc(100% - 20px);margin-top:12px}}}}
 </style></head><body><main>
 <section class="hero"><h1>Module 1–4 정책 비교 실험</h1>
 <p class="scope">단일 합성 시나리오에서 예측 사용 정책과 미사용 대조군의 실행 결과를 비교합니다. 통합 완료 판정이나 실제 데이터에서의 성능을 의미하지 않습니다.</p>
-<div class="cards"><div class="card"><span>알고리즘</span><strong>{escape(result["model"])}</strong></div>
-<div class="card"><span>H1 forecast MAE</span><strong>{result["forecast_h1_mae"]:.3f}</strong></div>
-<div class="card"><span>Policy</span><strong>{escape(forecast["policy"])}</strong></div>{scenario_card}{validation_card}</div></section>
+<div class="cards"><div class="card card-wide"><span>알고리즘</span><strong>{escape(result["model"])}</strong></div>
+<div class="card card-wide"><span>Policy</span><strong>{escape(forecast["policy"])}</strong></div>
+{scenario_card}<div class="card"><span>H1 forecast MAE</span><strong>{result["forecast_h1_mae"]:.3f}</strong></div>{validation_card}</div></section>
 <section class="panel"><h2>정책 비교</h2><table><thead><tr><th>Metric</th><th>{escape(control["policy"])}</th><th>{escape(forecast["policy"])}</th></tr></thead><tbody>{comparison_rows}</tbody></table></section>
 <section class="panel"><h2>구역별 과거·예측·실제 H1 수요</h2><p class="scope">H1은 t=3600부터 5분 구간입니다.</p><div class="zones">{zone_cells}</div></section>
 <section class="panel"><h2>재배치 결정</h2><ul>{decisions or '<li>재배치 없음</li>'}</ul></section>

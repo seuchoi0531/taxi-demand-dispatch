@@ -74,13 +74,14 @@ def test_evaluation_report_exposes_policy_results_without_completion_gates(
     document = first.read_text(encoding="utf-8")
     assert "Module 1–4 정책 비교 실험" in document
     assert "통합 완료 판정이나 실제 데이터에서의 성능을 의미하지 않습니다" in document
-    assert "<span>알고리즘</span>" in document
+    assert '<div class="card card-wide"><span>알고리즘</span>' in document
+    assert '<div class="card card-wide"><span>Policy</span>' in document
     assert "통합 완료 판정 조건" not in document
     assert ">PASS<" not in document
     assert "원본 평가 JSON" in document
 
 
-def test_pattern_scenario_uses_seed_and_same_dispatch_control(monkeypatch):
+def test_pattern_scenario_uses_seed_and_same_dispatch_control(monkeypatch, tmp_path):
     monkeypatch.setattr(
         "scripts.evaluate_end_to_end.load_artifact",
         lambda path: SimpleNamespace(predictor=_ArtifactPredictor()),
@@ -107,6 +108,12 @@ def test_pattern_scenario_uses_seed_and_same_dispatch_control(monkeypatch):
     assert result["forecast_policy"]["reposition_commands"] == len(
         result["reposition_decisions"]
     )
+
+    document = write_html_report(result, tmp_path / "scenario.html").read_text(
+        encoding="utf-8"
+    )
+    assert "<strong>shock-drop · seed 44</strong>" in document
+    assert "<small>seed 44</small>" not in document
 
 
 def test_scenario_hgb_training_requires_scenario():

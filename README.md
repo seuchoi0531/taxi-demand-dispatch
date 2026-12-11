@@ -29,14 +29,12 @@ Windows에서는 `.venv\Scripts\python.exe`로 같은 명령을 실행할 수 �
 저장소 루트에서 실행하세요. 설정은 `configs/module1_demo.toml`에서 관리합니다.
 
 ```bash
-python -m pytest
 python -m module1_simulation --headless --steps 1200 --events
 python -m module1_simulation --manual
 python scripts/visualize_end_to_end.py
 python -m scripts.evaluate_end_to_end --output data/generated/end_to_end_report.html
 python -m module3_prediction evaluate --input <validation.csv> --output <evaluation.json> --model recent-trend
 python -m module3_prediction report --input <validation.csv> --output <evaluation.html> --model recent-trend
-python -m module4_dispatch.scenario_comparison_report
 ```
 
 Space로 일시정지/재개, R로 초기화합니다. 1/2/3은 0.5/1/2배속,
@@ -64,6 +62,30 @@ Space로 일시정지/재개, R로 초기화합니다. 1/2/3은 0.5/1/2배속,
 통합 완료 판정표가 아닙니다. MVP 또는 기능 확장 단계의 최종 통합 검사는
 [통합 검증 체크리스트](docs/integration_validation_checklist.md)를 기준으로 별도로 수행합니다.
 
+## 테스트
+
+활성화한 가상환경에서 저장소 루트를 기준으로 실행합니다. 전체 테스트에는 모듈 단위 테스트,
+공용 계약 테스트와 Module 1~4 통합 테스트가 모두 포함됩니다.
+
+```bash
+# 전체 테스트
+python -m pytest
+
+# 모듈별 단위 테스트
+python -m pytest tests/module1
+python -m pytest tests/module2
+python -m pytest tests/module3
+python -m pytest tests/module4
+
+# 공용 계약 및 종단 통합 테스트
+python -m pytest tests/contracts
+python -m pytest tests/integration
+```
+
+가상환경을 활성화하지 않은 Windows PowerShell에서는 `python` 대신
+`.\.venv\Scripts\python.exe`를 사용합니다. 운영체제별 상세 명령과 개별 검증 명령은
+[실행·테스트 명령 모음](docs/run_and_test_commands.md)을 참고하세요.
+
 ## 구조와 현재 제한
 
 `module1_simulation/`은 시뮬레이션, `module2_preprocessing/`은 데이터 처리,
@@ -86,11 +108,13 @@ FIFO·최근접 또는 전역 최소비용 배차를 계획하고 9개 구역 �
 공용 명세와 계약은 `docs/`에서 관리합니다.
 `data/generated/`에서 버전 관리하는 대표 결과는 `example_` 접두사로 실제 실행 출력을
 구분하며, 목록과 갱신 원칙은 [데이터와 버전 관리 예시](data/README.md)를 따릅니다.
+발표 조건에 고정된 시나리오 보고서와 차트 생성기는 각 담당 디렉터리의 `deprecated/`로
+옮겼으며, 현재 실행·평가 진입점으로 사용하지 않습니다.
 
 Module 3 학습 artifact와 Module 4 신규 전략의 종단 연결은 구현했습니다.
 Module 3 예측 알고리즘 5종×Module 4 정책 8종의 40개 조합을 5분마다 다시 예측하며 비교하는
 Module 4 보고서도 제공합니다. 발표용으로 HGB Poisson과 seed 44를 고정한 7개 시나리오·8개
-정책 비교도 제공합니다. 이 발표용 비교의 Test 순위는 고정된 정책의 설명용 결과이며,
+정책 비교 결과는 선별 예시로 보존합니다. 이 발표용 비교의 Test 순위는 고정된 정책의 설명용 결과이며,
 프로젝트는 하나의 정책을 모든 상황의 공식 최적 정책으로 고정하지 않습니다. 수요 시나리오와
 평가 목적에 따라 서비스 성과, 대기시간, 공차시간·거리와 재배치 비용을 함께 보고 정책을 선택합니다.
 Module 1은 `reposition` 명령의 실제 이동·상태·이벤트·시간·공차 거리 기록을 지원합니다.

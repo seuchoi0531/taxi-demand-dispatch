@@ -1,0 +1,7 @@
+# Module 3·4 비교용 24시간 안정 수요 시나리오.
+seed = 42
+scenario_type = "stable"
+interval_count = 288
+base_calls_per_interval = 12
+start_seconds = 0
+tick_seconds = 0.05

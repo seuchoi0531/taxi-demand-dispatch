@@ -1,0 +1,8 @@
+# Presentation comparison: HGB Poisson, seed 44, seven demand scenarios, eight policies.
+schema_version = "module4-scenario-policy-comparison-0.1"
+seed = 44
+model = "hist-gradient-boosting-poisson"
+interval_count = 288
+base_calls_per_interval = 12
+start_seconds = 0
+tick_seconds = 0.05

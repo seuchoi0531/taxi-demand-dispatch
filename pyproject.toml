@@ -7,9 +7,15 @@ name = "taxi-demand-dispatch"
 version = "0.1.0"
 description = "Taxi demand prediction and dynamic dispatch simulation"
 requires-python = ">=3.13,<3.14"
-dependencies = []
+dependencies = [
+    "scikit-learn>=1.9.1,<2",
+    "threadpoolctl>=3.5,<4",
+]
 
 [project.optional-dependencies]
+simulation = [
+    "panda3d>=1.10.15,<1.11",
+]
 dev = [
     "pytest>=9.2,<10",
 ]

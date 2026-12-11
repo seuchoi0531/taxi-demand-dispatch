@@ -1,5 +1,8 @@
 # Module 4 시나리오별 정책 비교
 
+이 문서는 최종 발표에 사용한 고정 조건과 결과의 해석 경계를 기록한다. 생성기는 현재
+실행 흐름에서 사용하지 않으므로 `module4_dispatch/deprecated/`에 보존한다.
+
 발표용 Module 4 보고서는 Module 3 알고리즘을 `hist-gradient-boosting-poisson`, seed를
 `44`로 고정합니다. 다음 7개 수요 시나리오에서 배차 2종과 재배치 4종을 조합한
 8개 정책, 총 56개 경우를 비교합니다.
@@ -18,8 +21,12 @@ Test 구간의 충격이 포함된 창을 사용하고 나머지는 Test 시작 
 정책은 5분마다 현재 관측으로 H1~H6를 다시 예측하고 재계획합니다. 평가 중인
 미래 실제 호출은 예측 입력으로 사용하지 않습니다.
 
+HGB 알고리즘과 정책 8종, seed, 평가 창과 순위 규칙은 Test 결과를 보기 전에 고정한
+조건입니다. Test 순위는 이 고정 실험을 설명하기 위한 것이며, 순위를 보고 정책 구현이나
+설정·평가 창·순위 규칙을 다시 조정하는 선택 절차로 사용하지 않습니다.
+
 ```powershell
-python -m module4_dispatch.scenario_comparison_report
+python -m module4_dispatch.deprecated.scenario_comparison_report
 ```
 
 기본 설정은 `configs/module4_scenario_policy_comparison.toml`, 기본 결과는
@@ -29,7 +36,8 @@ python -m module4_dispatch.scenario_comparison_report
 보고서는 완료 호출을 우선하고, 미완료 호출·총 대기시간·공차거리·거부 명령
 순으로 시나리오 내 순위를 계산합니다. 종합 순위는 7개 시나리오 순위의 동일
 가중 평균입니다. 이는 seed 44의 발표용 대표 비교이므로 여러 seed와 실제
-데이터에 대한 최종 최적 정책을 확정하는 결과가 아닙니다.
+데이터에 대한 보편적인 최적 정책을 뜻하지 않습니다. 정책 선정이 누락된 것이 아니라,
+수요 시나리오와 평가 목적에 맞춰 정책을 선택하기 위한 비교 결과입니다.
 
 현재 실행량은 시나리오마다 이력 3,600회와 정책 평가 `8 × 1,800`회로, 전체
 126,000회의 1초 단위 계획 반복과 HGB 학습 7회입니다. 일반 개발 PC에서 약

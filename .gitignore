@@ -44,7 +44,15 @@ Thumbs.db
 Desktop.ini
 
 # Logs and temporary files
-data/generated/
+data/generated/*
+!data/generated/example_*.html
+!data/generated/presentation_charts/
+data/generated/presentation_charts/*
+!data/generated/presentation_charts/example_*.png
+
+# Local static-site publishing checkouts and bundles
+/sites/
+
 /Microsoft/Windows/PowerShell/ModuleAnalysisCache
 *.log
 *.tmp

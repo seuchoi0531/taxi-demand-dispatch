@@ -1,8 +1,10 @@
+"""Tests for the Module 4 scenario comparison report."""
+
 from types import SimpleNamespace
 
 import pytest
 
-from module4_dispatch import scenario_comparison_report as report
+from module4_dispatch.deprecated import scenario_comparison_report as report
 
 
 def _config():

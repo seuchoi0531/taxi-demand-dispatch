@@ -1,4 +1,4 @@
-"""Generate presentation charts from the latest Module 3 and Module 4 HTML reports."""
+"""Deprecated generator for the final presentation charts."""
 
 from __future__ import annotations
 
@@ -14,13 +14,13 @@ from matplotlib import font_manager
 from matplotlib.patches import Circle, FancyBboxPatch, Rectangle
 
 
-ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_MODULE3_REPORT = ROOT / "data/generated/module3_scenario_comparison.html"
-DEFAULT_MODULE4_REPORT = ROOT / "data/generated/module4_scenario_policy_comparison.html"
+ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_MODULE3_REPORT = ROOT / "data/generated/example_module3_scenario_comparison.html"
+DEFAULT_MODULE4_REPORT = ROOT / "data/generated/example_module4_scenario_policy_comparison.html"
 DEFAULT_END_TO_END_REPORTS = (
-    ROOT / "data/generated/end_to_end_hgb_trained_shock_drop_seed44.html",
-    ROOT / "data/generated/end_to_end_hgb_trained_moving_hotspot_seed44.html",
-    ROOT / "data/generated/end_to_end_hgb_trained_stable_seed44.html",
+    ROOT / "data/generated/example_end_to_end_hgb_trained_shock_drop_seed44.html",
+    ROOT / "data/generated/example_end_to_end_hgb_trained_moving_hotspot_seed44.html",
+    ROOT / "data/generated/example_end_to_end_hgb_trained_stable_seed44.html",
 )
 DEFAULT_OUTPUT_DIR = ROOT / "data/generated/presentation_charts"
 
@@ -450,7 +450,7 @@ def create_end_to_end_chart(report_paths: tuple[Path, ...], output_dir: Path) ->
     fig.text(
         browser_x + 0.105,
         browser_y + browser_h - 0.038,
-        ".../end_to_end_hgb_trained_shock_drop_seed44.html",
+        ".../example_end_to_end_hgb_trained_shock_drop_seed44.html",
         fontsize=9.5,
         color=MUTED,
     )

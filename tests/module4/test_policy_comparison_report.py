@@ -129,7 +129,13 @@ def test_evaluates_all_forty_model_policy_combinations(monkeypatch):
         for reposition in comparison_report.REPOSITION_STRATEGIES
     }
     assert all(item["replan_count"] == 6 for item in result["policy_results"])
-    assert all("total_empty_seconds" in item["metrics"] for item in result["policy_results"])
+    assert all(
+        item["metrics"]["total_empty_seconds"]
+        == item["metrics"]["idle_seconds"]
+        + item["metrics"]["pickup_seconds"]
+        + item["metrics"]["reposition_seconds"]
+        for item in result["policy_results"]
+    )
     assert all("wait_saved_per_reposition_km" in item["metrics"] for item in result["policy_results"])
     assert "selected_configuration" not in result
     assert "selection_order" not in result

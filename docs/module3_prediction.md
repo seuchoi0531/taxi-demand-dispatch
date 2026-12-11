@@ -1,13 +1,14 @@
 # Module 3 수요 예측
 
-Module 2의 과거 피처만 사용하는 재현 가능한 무학습 예측기 두 가지를 제공한다.
+Module 2의 과거 피처만 사용하는 예측 알고리즘 다섯 가지를 제공한다. 두 기준 방식은
+학습하지 않으며, 세 확장 방식은 Validation으로 설정을 선택하거나 모델을 학습한다.
 
 - `rolling-mean-12`: 직전 60분의 구역별 평균을 6개 구간에 동일하게 예측하는 baseline
 - `recent-trend`: 직전 5분 수요와 `lag_1`·`lag_6`의 최근 추세를 사용해
   horizon별 변화를 완만하게 반영하는 개선 모델
 
-기본 모델은 `recent-trend`다. 둘 다 초기 흐름과 계약을 검증하기 위한 모델이며
-실제 데이터로 학습한 최종 모델이 아니다.
+기본 `0.1` 예측 경로는 `recent-trend`다. 두 기준 방식은 초기 흐름과 계약을 검증하기 위한
+예측기이며 실제 데이터로 학습한 최종 모델이 아니다. 확장 알고리즘은 아래의 `0.2` 경계를 쓴다.
 
 ## 평가
 
@@ -23,9 +24,8 @@ Module 2가 만든 `validation.csv` 또는 `test.csv`를 명시하여 실행한�
 빈 CSV는 성공으로 처리하지 않는다. 열 순서, 중복·역순 행, 유효하지 않은 구역·시각·수치를
 오류로 거부한다.
 
-두 예측기는 파라미터를 학습하거나 검증·테스트 결과로 자동 조정하지 않는다.
-따라서 학습 명령과 모델 파일은 제공하지 않는다. 향후 학습 모델을 추가할 때는 train으로 적합하고
-validation으로 선택한 뒤, test는 최종 평가에 한 번만 사용하는 절차를 별도로 정의해야 한다.
+`rolling-mean-12`와 `recent-trend`는 파라미터를 학습하거나 검증·테스트 결과로 자동
+조정하지 않는다. 확장 알고리즘의 학습 명령과 artifact는 아래 절에서 별도로 설명한다.
 
 ## HTML 평가 보고서
 
@@ -73,7 +73,8 @@ from module3_prediction import evaluate, load_rows, predict, write_html_report, 
 - `recent-trend`는 최근 변화에 반응하지만 반복 패턴, 요일, 날씨와 구역 간 관계를 학습하지 않는다.
 - 급격한 방향 전환에서는 과거 추세를 연장해 오차가 커질 수 있다.
 - 합성 데이터의 MAE는 실제 환경의 예측 성능 근거가 아니다.
-- Module 4 재배치와 동일 시나리오 비교 실험은 아직 연결되지 않았다.
+- Module 4와의 종단 연결은 구현했다. 정책별 성과가 수요 시나리오와 평가 목적에 따라
+  달라지므로 하나의 정책을 모든 상황의 공식 최적 정책으로 고정하지 않는다.
 
 ## 확장 Predictor와 학습 모델
 
@@ -147,17 +148,19 @@ MAE가 모델 선택의 주 지표다. Poisson deviance는 양수 예측이 필�
 한 HTML에서 비교한다. 확장 모델은 Train으로 학습하고 Validation으로 하이퍼파라미터를
 선택한 뒤 Test에서만 최종 지표를 계산한다.
 
-다중 시나리오 비교에서는 `configs/module3_scenario_comparison.toml`의 고정 seed
+발표용 다중 시나리오 비교에서는 `configs/module3_scenario_comparison.toml`의 고정 seed
 `42, 43, 44`를 사용한다. `42`는 단일 재현·스모크 테스트 기준이며, 다중 시나리오
 보고서는 seed별 결과와 평균·표준편차를 함께 기록한다. seed는 학습 피처가 아니다.
 
-`scenario_comparison_report.py`는 Module 2의 안정, 증가·감소 추세, 이동 핫스폿,
+이 발표 전용 생성기는 현재 실행 흐름에서 사용하지 않으므로
+`module3_prediction/deprecated/scenario_comparison_report.py`에 보존한다. Module 2의 안정,
+증가·감소 추세, 이동 핫스폿,
 급증·급감, 불규칙 시나리오를 각 seed로 생성해 다섯 알고리즘을 총 21개 데이터셋에서
 비교한다. 모든 상황과 seed에 같은 가중치를 주며 Validation MAE 평균이 가장 낮은
 알고리즘을 선정한다. Test MAE는 선정 이후 확인 지표로만 표시한다.
 
 ```powershell
-.\.venv\Scripts\python.exe -m module3_prediction.scenario_comparison_report `
+.\.venv\Scripts\python.exe -m module3_prediction.deprecated.scenario_comparison_report `
   --config configs/module3_scenario_comparison.toml `
   --output data/generated/module3_scenario_comparison.html
 ```

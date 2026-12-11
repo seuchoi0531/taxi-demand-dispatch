@@ -1,5 +1,9 @@
 # Module 2 PR 평가와 Module 3·4 통합 인계 계획
 
+> **아카이브:** 이 문서는 2026-12-06 당시의 브랜치·PR 통합 계획이다. 통합 완료 후
+> 2026-12-11에 역사 기록으로 보관했으며, 현재 상태는 [아카이브 안내](README.md)와
+> [Module 2 문서](../module2_preprocessing.md)를 따른다.
+
 ## 1. 목적
 
 이 문서는 새 대화에서 다음 작업을 안전하게 이어가기 위한 컨텍스트와 실행 순서를 기록한다.
@@ -277,7 +281,7 @@ plan_contract_version
 새 대화에서는 다음처럼 요청한다.
 
 ```text
-docs/module2_pr_module34_integration_handoff.md를 읽고 작업을 이어가 줘.
+docs/archive/module2_pr_module34_integration_handoff.md를 읽고 작업을 이어가 줘.
 먼저 현재 작업 트리를 보존한 상태에서 원격 정보를 fetch하고,
 origin/feat/module2-preprocessing-pipeline을 develop 기준으로 읽기 전용 평가해 줘.
 아직 checkout, 병합, 커밋, push는 하지 말고 코드·계약·테스트 차이와

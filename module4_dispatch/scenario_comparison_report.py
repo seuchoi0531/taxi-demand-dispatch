@@ -500,7 +500,7 @@ code{{font-family:ui-monospace,Consolas,monospace}}.warning{{border-left:4px sol
 <section class="hero"><h1>Module 4 시나리오별 정책 비교</h1>
 <p class="muted">HGB Poisson 예측 모델을 고정하고 seed 44의 7개 수요 시나리오에서 배차 2종 × 재배치 4종, 총 8개 정책을 비교했습니다. 각 정책은 5분마다 현재 관측으로 다시 예측하고 재계획합니다.</p>
 <div class="cards"><div class="card"><span>예측 모델</span><strong>HGB Poisson</strong></div><div class="card"><span>시나리오</span><strong>7개</strong></div><div class="card"><span>정책</span><strong>8개</strong></div><div class="card"><span>비교 실행</span><strong>{result['combination_count']}개</strong></div></div>
-<p><strong>발표용 종합 선두:</strong> <code>{html.escape(_policy_name(leader))}</code> · 평균 시나리오 순위 {_number(leader['mean_scenario_rank'])}. seed 44의 대표 비교 결과이며 최종 통계적 최적 정책이라는 뜻은 아닙니다.</p></section>
+<p><code>{html.escape(_policy_name(leader))}</code> · 평균 시나리오 순위 {_number(leader['mean_scenario_rank'])}. seed 44의 대표 비교 결과이며 최종 통계적 최적 정책이라는 뜻은 아닙니다.</p></section>
 <section class="panel"><h2>7개 시나리오 종합</h2><p class="muted">각 시나리오를 같은 가중치로 두고 서비스 완료, 미완료, 총 대기시간, 공차거리 순으로 순위를 계산했습니다.</p><div class="table-wrap"><table><thead><tr><th>종합 순위</th><th>정책</th><th>1위 횟수</th><th>평균 순위</th><th>완료 합계</th><th>미완료 합계</th><th>평균 대기(s)</th><th>총 대기(s)</th><th>재배치 거리(m)</th><th>공차 거리(m)</th><th>평균 실차율(%)</th></tr></thead><tbody>{aggregate_rows}</tbody></table></div></section>
 {''.join(scenario_sections)}
 <section class="panel warning"><h2>해석 주의사항</h2><ul>{warnings}</ul></section>

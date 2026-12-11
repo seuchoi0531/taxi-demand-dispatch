@@ -1,5 +1,9 @@
 # Module 4 검증·시각화 및 Module 1·2 인계 가이드
 
+> **아카이브:** 이 문서는 통합 전 검증과 담당자 인계 내용을 기록한다. 2026-12-11부터
+> 현재 기능의 기준 문서가 아니며, 현재 상태는 [아카이브 안내](README.md)와
+> [Module 4 문서](../module4_dispatch.md)를 따른다.
+
 2026-11-13 현재 Module 1 재배치와 Module 2 온라인 피처 인계를 구현했다.
 아래 담당자 목록은 인계 요구사항이며, 전체 비교 실행기와 보고서는 후속 작업이다.
 실제 Module 4→1 실행은 `tests/integration/test_module4_flow.py`, 공개 API만 사용하는
@@ -97,7 +101,7 @@ HTML에는 최소한 다음 화면이 필요하다.
 
 ## 4. Module 1 담당자 인계
 
-단일 원본은 [공용 계약 9절](contracts/common_contracts.md#9-module-4-배차재배치-결정--임시-01)이다.
+단일 원본은 [공용 계약 9절](../contracts/common_contracts.md#9-module-4-배차재배치-결정--임시-01)이다.
 Module 1은 정책을 구현하거나 Module 4를 import하지 않는다. 외부에서 받은 명령을 실행하고
 관측·이벤트·측정값을 반환하는 역할만 맡는다.
 
@@ -137,7 +141,7 @@ Module 1 작업 완료 조건은 Module 4가 만든 `reposition` 명령을 변�
 
 현재 Module 2의 `build_dataset()`은 미래 타깃을 포함한 오프라인 학습·평가 데이터용이다.
 이를 런타임 추론에 사용하면 미래 정보 유출 위험이 있다. Module 2는 [공용 계약 7절의
-온라인 추론 피처 인계 요청](contracts/common_contracts.md#module-2-온라인-추론-피처-인계-요청)을 구현한다.
+온라인 추론 피처 인계 요청](../contracts/common_contracts.md#module-2-온라인-추론-피처-인계-요청)을 구현한다.
 
 ### Module 2 담당자가 만들 것
 

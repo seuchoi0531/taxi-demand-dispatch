@@ -32,7 +32,7 @@
 | `docs/contracts/common_contracts.md` | 모듈 간 공용 데이터와 인터페이스 계약 |
 | `docs/testing_and_evaluation.md` | 테스트 구조, 검증 수준 및 불변 조건 |
 | `docs/project_decisions.md` | 미확정 사항과 확정된 주요 결정 기록 |
-| `docs/project_schedule.md` | 현재 합의된 프로젝트 목표 일정 |
+| `docs/project_schedule.md` | 초기 목표 일정과 현재 마무리 상태 |
 | `docs/skill_authoring_guide.md` | 저장소 전용 Codex Skill의 위치, 이름, 작성 및 사용 방법 |
 | `docs/git_workflow.md` | 브랜치, 커밋 및 병합 규칙 |
 | `docs/development_start_guide.md` | 최초 환경 설정, 매 작업 시작 명령과 Codex 시작 채팅 |
@@ -43,7 +43,7 @@
 - 모듈 경계나 모듈 간 통신을 변경하면 공용 계약과 관련 테스트를 확인한다.
 - 데이터 형식을 변경하면 해당 데이터를 사용하는 모든 모듈을 확인한다.
 - 평가 지표를 변경하면 실험 및 평가 기준과 비교 가능성을 확인한다.
-- 일정과 목표일은 `docs/project_schedule.md`에서 확인한다. 목표일을 절대적인 강제 마감으로 해석하거나 Agent가 독단적으로 범위를 축소하지 않는다.
+- 초기 목표 일정과 현재 마무리 상태는 `docs/project_schedule.md`에서 확인한다. 목표일을 절대적인 강제 마감으로 해석하거나 Agent가 독단적으로 범위를 축소하지 않는다.
 - 저장소 전용 Skill을 만들거나 수정하면 `docs/skill_authoring_guide.md`를 확인한다.
 - 브랜치를 만들거나 커밋·병합할 때는 `docs/git_workflow.md`와 현재 작업 경로에 적용되는 가장 가까운 `AGENTS.md`를 확인한다.
 - 저장소를 처음 설정하거나 새 개발 작업을 시작할 때는 `docs/development_start_guide.md`를 따른다.
@@ -185,7 +185,6 @@ repository/
 - 버그를 수정할 때는 가능한 경우 해당 버그를 재현하는 테스트를 먼저 추가한다.
 - 테스트를 통과시키기 위해 검증을 약화하거나 실패를 숨기지 않는다.
 - 공용 계약 변경은 한 모듈의 테스트만으로 완료된 것으로 판단하지 않는다.
-- 정적 분석과 포맷 도구가 확정되면 `pyproject.toml`, 로컬 명령 및 CI에 동일하게 반영한다.
 - 테스트 또는 실행 명령이 정의되어 있지 않으면 추측하지 않고 수행하지 못한 검증과 이유를 보고한다.
 
 변경 위험에 따른 검증 범위와 필수 불변 조건은 `docs/testing_and_evaluation.md`를 따른다.
@@ -194,10 +193,10 @@ repository/
 
 ## 9. CI/CD
 
-- CI는 GitHub Actions를 사용한다.
-- 기본 환경은 GitHub-hosted Ubuntu runner와 Python 3.13이다.
+- 현재 저장소에는 GitHub Actions workflow가 없으며 자동 CI를 구현한 것으로 간주하지 않는다.
+- CI를 추가할 경우 GitHub Actions와 GitHub-hosted Ubuntu runner, Python 3.13을 기준으로 한다.
 - CI에서는 저장소에 정의된 방식으로 의존성을 설치하고 `pytest`를 실행한다.
-- 로컬 검증과 CI가 서로 다른 기준을 사용하지 않도록 한다.
+- CI를 추가할 때 로컬 검증과 서로 다른 기준을 사용하지 않도록 한다.
 - GPU나 화면 출력이 필요한 기능은 일반 CI에서 무조건 실행하지 않는다. 가능한 로직은 렌더링과 분리하여 헤드리스로 검증한다.
 - 실제 GPU 렌더링이나 3D 환경 통합은 필요하면 별도의 수동 통합 테스트로 관리한다.
 - 초기 MVP에는 자동 배포를 적용하지 않는다.

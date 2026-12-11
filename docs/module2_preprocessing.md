@@ -85,7 +85,8 @@ Module 4의 전체 모델 비교처럼 `damped-holt`까지 사용할 데이터�
 `aggregate_calls`와 `build_dataset`은 호출 JSON 객체와 coverage 행 목록을 받는다.
 관측 시작·종료 시각과 tick을 명시한다. `build_dataset`은 출처·완료 근거도 필수다.
 반환값은 `aggregates`, `splits`, `report`이며 `write_dataset`으로 저장한다.
-Module 3 기준 예측기가 이 CSV를 직접 검증하여 소비한다. 학습 모델 연동은 아직 구현하지 않았다.
+Module 3의 기준 예측기와 학습 알고리즘이 이 CSV를 직접 검증하여 소비한다. 학습 알고리즘과
+Damped Holt까지 비교하려면 `--full-lags`로 연속된 `lag_1`~`lag_12`를 생성한다.
 [Module 3 사용법](module3_prediction.md)에서 평가 명령과 한계를 확인할 수 있다.
 
 ## 온라인 추론 피처
@@ -139,8 +140,8 @@ print(forecasts)
 ```
 
 `tests/integration/test_online_simulation_features.py`에서 실제 운행 완료 호출과
-시각 경계 호출을 포함한 관측, 재실행 재현성, 0건 구간, 미래 호출 거부와 두 예측 모델 연결을 검증한다.
-Module 4 계획·Module 1 재배치 실행은 각 모듈의 구현 및 전체 통합 작업에서 연결한다.
+시각 경계 호출을 포함한 관측, 재실행 재현성, 0건 구간, 미래 호출 거부와 Module 3 예측
+연결을 검증한다. Module 4 계획과 Module 1 재배치 실행까지 종단 통합 테스트로 검증한다.
 
 개발 시 생성한 실행 예시는 `data/generated/module2_training_demo/`에 있다(버전 관리 제외).
 `generation_settings.json`은 기존 일정 간격 생성기의 재현 인자를 기록하고,

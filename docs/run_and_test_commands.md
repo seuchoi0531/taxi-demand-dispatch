@@ -141,7 +141,8 @@ pyrepo -m module3_prediction.comparison_report --train data/generated/module2_da
 
 ## 6. Module 4 배차·재배치
 
-Module 4에는 독립 실행 CLI가 없다. 테스트 또는 종단 시각화로 확인한다.
+`build_plan()` 한 번만 실행하는 전용 CLI는 없다. 정책은 테스트·종단 시각화와 비교 보고서
+CLI로 확인한다.
 
 ```bash
 pyrepo -m pytest tests/module4
@@ -154,7 +155,7 @@ pyrepo -m pytest tests/integration/test_module4_flow.py
 `forecast-mpc-weighted-min-cost-flow`를 독립적으로 선택한다.
 전략 인자를 생략하면 기존 정책과 출력 계약을 유지한다.
 
-Module 3 모델 5종과 Module 4 정책 8종의 40개 조합을 비교하는 보고서는 다음과 같이 만든다.
+Module 3 예측 알고리즘 5종과 Module 4 정책 8종의 40개 조합을 비교하는 보고서는 다음과 같이 만든다.
 입력 데이터는 Module 2에서 `--full-lags`로 만든 `lag_1`~`lag_12` 형상이어야 한다.
 30분 동안 5분마다 현재 관측으로 다시 예측하고 재계획한다.
 
@@ -163,6 +164,17 @@ pyrepo -m module4_dispatch.comparison_report --train data/generated/module2_data
 ```
 
 같은 출력 파일이 있으면 덮어쓰지 않고 번호 접미사를 붙인다.
+
+HGB Poisson과 seed 44를 고정하여 7개 수요 시나리오에서 8개 정책을 비교하는 발표용
+대표 보고서는 다음과 같이 만든다.
+
+```bash
+pyrepo -m module4_dispatch.scenario_comparison_report
+```
+
+이 보고서는 고정한 알고리즘과 정책을 Test 창에서 설명용으로 비교한다. 순위는 해당
+시나리오에서 정책을 선택할 때 참고하는 근거이며 보편적인 단일 최적 정책을 뜻하지 않는다.
+이 순위를 보고 정책이나 순위 규칙을 다시 조정하지 않는다.
 
 ## 7. Module 1~4 종단 시각화
 
@@ -187,10 +199,9 @@ pyrepo -m scripts.evaluate_end_to_end --artifact data/generated/module3/poisson 
 
 보고서는 예측·실제 수요, 재배치 결정, 대기시간, 픽업·공차 거리와 상태별 시간을 비교한다.
 `--artifact`에는 `module3_prediction train`으로 만든 신뢰할 수 있는 로컬 artifact 디렉터리를
-명시한다. 현재 온라인 입력은 기존 5개 lag 형식이므로 같은 형식으로 학습한 Poisson·Histogram
-Gradient Boosting artifact만 연결할 수 있다. Damped Holt와 12개 연속 lag로 학습한 artifact는
-Module 2 온라인 피처 계약이 확장된 뒤 사용한다. 보고서는 통합 완료 판정표가 아니라 한 합성
-시나리오의 실험 결과다.
+명시한다. artifact가 12개 연속 lag를 요구하면 종단 평가기는 Module 2의 `full_lags` 온라인
+피처를 사용하므로 Damped Holt와 전체 lag로 학습한 artifact도 연결할 수 있다. 보고서는 통합
+완료 판정표가 아니라 한 합성 시나리오의 실험 결과다.
 
 ## 9. HTML 열기
 

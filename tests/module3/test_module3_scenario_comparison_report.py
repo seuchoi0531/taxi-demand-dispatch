@@ -1,4 +1,4 @@
-"""Multi-scenario and multi-seed Module 3 comparison report."""
+"""Tests for the multi-scenario and multi-seed Module 3 comparison report."""
 
 import pytest
 

@@ -1,3 +1,5 @@
+"""Tests for the Module 4 scenario comparison report."""
+
 from types import SimpleNamespace
 
 import pytest

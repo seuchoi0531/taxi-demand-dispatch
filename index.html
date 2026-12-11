@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="택시 수요 예측, 배차·재배치 정책, Module 1–4 종단 평가 보고서">
+  <title>택시 수요 예측·배차 보고서</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #16273b;
+      --muted: #4f6277;
+      --border: #d8e1eb;
+      --accent: #145a50;
+      font-family: system-ui, "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
+      line-height: 1.6;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; color: var(--ink); background: #f3f6fa; }
+    main {
+      width: min(100% - 3rem, 74rem);
+      margin: clamp(2rem, 7vw, 6rem) auto;
+      display: grid;
+      grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+      gap: clamp(2rem, 6vw, 6rem);
+      align-items: start;
+    }
+    header { border-top: 4px solid var(--accent); padding-top: 1.5rem; }
+    h1 {
+      font-size: clamp(2.25rem, 4.4vw, 3.9rem);
+      line-height: 1.18;
+      letter-spacing: -0.065em;
+      margin: 0 0 1.25rem;
+      word-break: keep-all;
+    }
+    header p { margin: 0; color: var(--muted); font-size: 1.0625rem; }
+    .reports { border: 1px solid var(--border); border-radius: 1rem; background: #fff; }
+    section + section { border-top: 1px solid var(--border); }
+    h2 {
+      margin: 0;
+      padding: 1rem 1.25rem .25rem;
+      font-size: .875rem;
+      color: var(--accent);
+    }
+    ul { list-style: none; padding: 0 .5rem .5rem; margin: 0; }
+    li + li { border-top: 1px solid var(--border); }
+    a {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: .75rem;
+      padding: .85rem .75rem;
+      border-radius: .5rem;
+      color: inherit;
+      text-decoration: none;
+    }
+    a:hover, a:focus-visible { background: #e8f4f2; }
+    a:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+    strong { display: block; font-size: 1.03rem; word-break: keep-all; }
+    small { display: block; color: var(--muted); font-size: .875rem; }
+    .format { color: var(--accent); font-size: .875rem; font-weight: 650; }
+    .chart {
+      display: grid;
+      gap: .5rem;
+      margin: 0 .75rem .75rem;
+      padding: .5rem;
+      border: 1px solid var(--border);
+      background: #f3f6fa;
+    }
+    .chart img { display: block; width: 100%; height: auto; border-radius: .25rem; }
+    .chart span { padding-inline: .25rem; }
+    @media (max-width: 48rem) {
+      main { width: min(100% - 2rem, 37rem); grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>택시 수요 예측·배차 보고서</h1>
+      <p>합성 수요 시나리오에서 예측 알고리즘과 배차·재배치 정책을 평가한 5개 보고서입니다.</p>
+    </header>
+    <div class="reports">
+      <section>
+        <h2>예측과 정책 비교</h2>
+        <ul>
+          <li>
+            <a href="reports/module3_scenario_comparison.html"><span><strong>Module 3 알고리즘 비교</strong><small>7개 시나리오 · seed 42, 43, 44</small></span><span class="format" aria-hidden="true">HTML</span></a>
+            <a class="chart" href="charts/module3_algorithm_selection.png">
+              <img src="charts/module3_algorithm_selection.png" width="2560" height="1440" alt="Module 3 알고리즘별 Validation MAE와 시나리오별 최저 MAE 대비 차이">
+              <span class="format">PNG 원본 보기</span>
+            </a>
+          </li>
+          <li>
+            <a href="reports/module4_scenario_policy_comparison.html"><span><strong>Module 4 정책 비교</strong><small>7개 시나리오 · 8개 정책 · seed 44</small></span><span class="format" aria-hidden="true">HTML</span></a>
+            <a class="chart" href="charts/module4_scenario_policy_selection.png">
+              <img src="charts/module4_scenario_policy_selection.png" width="2560" height="1440" alt="Module 4 시나리오별 배차·재배치 정책의 평균 대기시간 개선율">
+              <span class="format">PNG 원본 보기</span>
+            </a>
+          </li>
+        </ul>
+      </section>
+      <section>
+        <h2>Module 1–4 종단 평가 · seed 44</h2>
+        <ul>
+          <li><a href="reports/end_to_end_hgb_trained_shock_drop_seed44.html"><strong>shock-drop</strong><span class="format" aria-hidden="true">HTML</span></a></li>
+          <li><a href="reports/end_to_end_hgb_trained_moving_hotspot_seed44.html"><strong>moving-hotspot</strong><span class="format" aria-hidden="true">HTML</span></a></li>
+          <li><a href="reports/end_to_end_hgb_trained_stable_seed44.html"><strong>stable</strong><span class="format" aria-hidden="true">HTML</span></a></li>
+        </ul>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

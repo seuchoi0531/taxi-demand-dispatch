@@ -3,7 +3,7 @@
 import pytest
 
 from module3_prediction.comparison_report import ALL_MODELS, MODEL_LABELS
-from module3_prediction.scenario_comparison_report import (
+from module3_prediction.deprecated.scenario_comparison_report import (
     SCENARIO_VARIANTS,
     build_scenario_comparison_html,
     evaluate_scenario_suite,
@@ -64,7 +64,7 @@ def test_config_records_fixed_seeds_and_generation_settings():
 )
 def test_invalid_suite_config_is_rejected(monkeypatch, overrides):
     monkeypatch.setattr(
-        "module3_prediction.scenario_comparison_report.evaluate_algorithms",
+        "module3_prediction.deprecated.scenario_comparison_report.evaluate_algorithms",
         _fake_comparison,
     )
     with pytest.raises(ValueError):
@@ -73,7 +73,7 @@ def test_invalid_suite_config_is_rejected(monkeypatch, overrides):
 
 def test_suite_compares_every_scenario_seed_and_model(monkeypatch):
     monkeypatch.setattr(
-        "module3_prediction.scenario_comparison_report.evaluate_algorithms",
+        "module3_prediction.deprecated.scenario_comparison_report.evaluate_algorithms",
         _fake_comparison,
     )
     result = evaluate_scenario_suite(_config())

@@ -1,4 +1,4 @@
-"""Compare all eight Module 4 policies on seven seed-44 demand scenarios."""
+"""Deprecated presentation report for seven fixed seed-44 demand scenarios."""
 
 import argparse
 from collections import Counter
@@ -19,7 +19,7 @@ from scripts.evaluate_end_to_end import _advance_history, _policy_result, _zone_
 from scripts.receding_horizon import run_receding_horizon
 from scripts.visualize_end_to_end import LIVE_START_SECONDS
 
-from . import DISPATCH_STRATEGIES, REPOSITION_STRATEGIES
+from .. import DISPATCH_STRATEGIES, REPOSITION_STRATEGIES
 
 
 CONFIG_SCHEMA_VERSION = "module4-scenario-policy-comparison-0.1"

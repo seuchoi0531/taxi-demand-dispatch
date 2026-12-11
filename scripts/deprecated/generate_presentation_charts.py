@@ -1,4 +1,4 @@
-"""Generate presentation charts from the latest Module 3 and Module 4 HTML reports."""
+"""Deprecated generator for the final presentation charts."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from matplotlib import font_manager
 from matplotlib.patches import Circle, FancyBboxPatch, Rectangle
 
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_MODULE3_REPORT = ROOT / "data/generated/example_module3_scenario_comparison.html"
 DEFAULT_MODULE4_REPORT = ROOT / "data/generated/example_module4_scenario_policy_comparison.html"
 DEFAULT_END_TO_END_REPORTS = (

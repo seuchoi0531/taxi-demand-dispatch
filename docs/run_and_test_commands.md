@@ -92,10 +92,10 @@ pyrepo -m module2_preprocessing dataset --calls data/generated/module2_pattern/c
 ```
 
 Module 2의 7개 수요 상황과 고정 seed `42, 43, 44`에서 Module 3 전체 알고리즘을
-비교하고 Validation MAE 평균으로 하나를 선정한다.
+비교한 발표용 생성기는 현재 실행 흐름에서 제외하고 `deprecated/`에 보존한다.
 
 ```powershell
-pyrepo -m module3_prediction.scenario_comparison_report --config configs/module3_scenario_comparison.toml --output data/generated/module3_scenario_comparison.html
+pyrepo -m module3_prediction.deprecated.scenario_comparison_report --config configs/module3_scenario_comparison.toml --output data/generated/module3_scenario_comparison.html
 ```
 
 coverage 템플릿과 학습·검증·테스트 데이터셋을 만든다.
@@ -165,11 +165,11 @@ pyrepo -m module4_dispatch.comparison_report --train data/generated/module2_data
 
 같은 출력 파일이 있으면 덮어쓰지 않고 번호 접미사를 붙인다.
 
-HGB Poisson과 seed 44를 고정하여 7개 수요 시나리오에서 8개 정책을 비교하는 발표용
-대표 보고서는 다음과 같이 만든다.
+HGB Poisson과 seed 44를 고정하여 7개 수요 시나리오에서 8개 정책을 비교한 발표용
+생성기는 현재 실행 흐름에서 제외하고 `deprecated/`에 보존한다.
 
 ```bash
-pyrepo -m module4_dispatch.scenario_comparison_report
+pyrepo -m module4_dispatch.deprecated.scenario_comparison_report
 ```
 
 이 보고서는 고정한 알고리즘과 정책을 Test 창에서 설명용으로 비교한다. 순위는 해당

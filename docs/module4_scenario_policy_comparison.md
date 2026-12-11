@@ -1,5 +1,8 @@
 # Module 4 시나리오별 정책 비교
 
+이 문서는 최종 발표에 사용한 고정 조건과 결과의 해석 경계를 기록한다. 생성기는 현재
+실행 흐름에서 사용하지 않으므로 `module4_dispatch/deprecated/`에 보존한다.
+
 발표용 Module 4 보고서는 Module 3 알고리즘을 `hist-gradient-boosting-poisson`, seed를
 `44`로 고정합니다. 다음 7개 수요 시나리오에서 배차 2종과 재배치 4종을 조합한
 8개 정책, 총 56개 경우를 비교합니다.
@@ -23,7 +26,7 @@ HGB 알고리즘과 정책 8종, seed, 평가 창과 순위 규칙은 Test 결�
 설정·평가 창·순위 규칙을 다시 조정하는 선택 절차로 사용하지 않습니다.
 
 ```powershell
-python -m module4_dispatch.scenario_comparison_report
+python -m module4_dispatch.deprecated.scenario_comparison_report
 ```
 
 기본 설정은 `configs/module4_scenario_policy_comparison.toml`, 기본 결과는

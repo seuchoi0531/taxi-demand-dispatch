@@ -1,4 +1,4 @@
-"""Compare every Module 3 algorithm across patterned scenarios and fixed seeds."""
+"""Deprecated presentation report for fixed Module 3 scenarios and seeds."""
 
 import argparse
 import html
@@ -11,7 +11,7 @@ from pathlib import Path
 
 from module2_preprocessing import build_dataset, generate_scenario_bundle
 
-from .comparison_report import ALL_MODELS, MODEL_LABELS, evaluate_algorithms
+from ..comparison_report import ALL_MODELS, MODEL_LABELS, evaluate_algorithms
 
 
 SCENARIO_COMPARISON_SCHEMA_VERSION = "module3-scenario-comparison-report-0.1"

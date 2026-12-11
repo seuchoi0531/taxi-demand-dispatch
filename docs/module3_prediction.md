@@ -148,17 +148,19 @@ MAE가 모델 선택의 주 지표다. Poisson deviance는 양수 예측이 필�
 한 HTML에서 비교한다. 확장 모델은 Train으로 학습하고 Validation으로 하이퍼파라미터를
 선택한 뒤 Test에서만 최종 지표를 계산한다.
 
-다중 시나리오 비교에서는 `configs/module3_scenario_comparison.toml`의 고정 seed
+발표용 다중 시나리오 비교에서는 `configs/module3_scenario_comparison.toml`의 고정 seed
 `42, 43, 44`를 사용한다. `42`는 단일 재현·스모크 테스트 기준이며, 다중 시나리오
 보고서는 seed별 결과와 평균·표준편차를 함께 기록한다. seed는 학습 피처가 아니다.
 
-`scenario_comparison_report.py`는 Module 2의 안정, 증가·감소 추세, 이동 핫스폿,
+이 발표 전용 생성기는 현재 실행 흐름에서 사용하지 않으므로
+`module3_prediction/deprecated/scenario_comparison_report.py`에 보존한다. Module 2의 안정,
+증가·감소 추세, 이동 핫스폿,
 급증·급감, 불규칙 시나리오를 각 seed로 생성해 다섯 알고리즘을 총 21개 데이터셋에서
 비교한다. 모든 상황과 seed에 같은 가중치를 주며 Validation MAE 평균이 가장 낮은
 알고리즘을 선정한다. Test MAE는 선정 이후 확인 지표로만 표시한다.
 
 ```powershell
-.\.venv\Scripts\python.exe -m module3_prediction.scenario_comparison_report `
+.\.venv\Scripts\python.exe -m module3_prediction.deprecated.scenario_comparison_report `
   --config configs/module3_scenario_comparison.toml `
   --output data/generated/module3_scenario_comparison.html
 ```

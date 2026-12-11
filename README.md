@@ -1,127 +1,308 @@
 # 택시 수요 예측 및 동적 배차
 
-가상 도시에서 수요 예측과 동적 배차를 비교하는 Python 프로젝트입니다.
-현재 구현은 Module 1의 차량·승객 운행과 명령 실행 환경,
-Module 2의 합성 호출 생성 및 coverage 기반 학습 데이터 전처리,
-Module 3의 예측 알고리즘 5종과 Module 4의 배차 2종·재배치 4종을 제공합니다.
+## 프로젝트 정보
 
-- 3×3 블록 도시와 도로
-- 택시 3대의 대기·픽업·탑승 운행·하차
-- 호출 시각에 따른 승객 생성과 위치·상태 추적
-- 고정 tick simulation clock, 이벤트와 운행 시간 구성요소 기록
-- Panda3D 화면의 일시정지·초기화·배속·카메라 조작
+| 항목 | 내용 |
+|---|---|
+| 교과목명 | 전공심화프로젝트 |
+| 팀 구성 및 소속 학과 | 팀장: 건국대학교 컴퓨터공학부 최승균<br>팀원: 건국대학교 컴퓨터공학부 문서인<br>팀원: 건국대학교 스마트ICT융합공학과 강민희 |
+| 해당 연도 및 학기 | 2026학년도 2학기 |
+| GitHub 저장소 | [seuchoi0531/taxi-demand-dispatch](https://github.com/seuchoi0531/taxi-demand-dispatch) |
 
-## 설치 및 실행
+### 감사의 글
 
-Python 3.13을 사용합니다. 자세한 환경 설정은
-[개발 시작 가이드](docs/development_start_guide.md)를 참고하세요.
-PowerShell, Windows Git Bash와 macOS bash/zsh별 전체 실행 명령은
-[실행·테스트 명령 모음](docs/run_and_test_commands.md)을 참고하세요.
+멘토링과 AI Agent 사용료를 지원해 주신 것에 대해 ANCHOR 사업단에 감사드립니다.
+
+---
+
+3×3 가상 도시에서 택시 수요를 예측하고, 배차·재배치 정책을 동일한 합성 수요 조건에서
+비교하는 Python 프로젝트입니다.
+
+**현재 상태:** Module 1~4 구현, 종단 통합과 발표를 완료했습니다. 현재 추가 개발 일정은
+없으며, 저장소는 최종 구현과 재현 가능한 검증 자료를 보존합니다.
+
+> 이 저장소의 결과는 합성 데이터와 가상 도시를 사용한 실험 결과입니다.
+> 실제 도시나 실제 택시 운영 환경의 성능을 입증하지 않습니다.
+
+## 전체 흐름
+
+```text
+합성 호출 생성 → 시뮬레이션·수집 → 시공간 피처 → 수요 예측
+              → 배차·재배치 계획 → 명령 실행 → 지표·보고서
+```
+
+| 모듈 | 역할 | 현재 구현 |
+|---|---|---|
+| Module 1 | 시뮬레이션 | 3×3 도시, 택시·승객 상태, 픽업·운행·하차, 배차·재배치 명령 실행 |
+| Module 2 | 데이터 처리 | 합성 수요 시나리오, coverage 검증, 시공간 집계, 피처·타깃과 Train·Validation·Test 분할 |
+| Module 3 | 수요 예측 | 기준선·추세·학습 모델을 포함한 예측 알고리즘 5종, 모델 artifact와 평가 보고서 |
+| Module 4 | 배차·재배치 | 배차 2종×재배치 4종, 5분 반복 예측·재계획과 조합 비교 |
+
+Module 3의 예측 알고리즘과 Module 4의 정책을 분리했기 때문에 예측 알고리즘을 고정한
+정책 비교와 정책을 고정한 예측 알고리즘 비교를 각각 수행할 수 있습니다.
+
+## 주요 기능
+
+- 고정 tick 기반 시뮬레이션 시계와 결정적 상태 전이
+- 택시 3대의 대기, 픽업 이동, 승객 탑승 운행, 재배치 상태 기록
+- 안정·추세·이동 핫스폿·급증·급감·불규칙 합성 수요 생성
+- 9개 구역의 H1~H6 수요 예측과 데이터 유출 방지 검증
+- `nearest-idle`, `global-min-cost` 배차
+- 재배치 없음, 탐욕, 최소비용 흐름, MPC-style 최소비용 흐름 정책
+- Module 1→2→3→4→1 종단 실행과 HTML 비교 보고서
+- 공차시간·거리, 승객 대기시간, 완료·미처리 호출 수와 실차율 기록
+
+## 환경 설정
+
+Python `>=3.13,<3.14`를 사용합니다. 의존성 범위는 `pyproject.toml`이 단일 원본이며
+별도 잠금 파일은 사용하지 않습니다.
+
+아래 명령은 `pyrepo` 함수를 현재 터미널 세션에 등록하므로 가상환경을 별도로 활성화하지
+않아도 됩니다. 터미널을 다시 열었다면 해당 운영체제의 `pyrepo` 함수 정의를 다시 실행하세요.
+
+<details open>
+<summary><strong>Windows PowerShell</strong></summary>
+
+```powershell
+py -3.13 -m venv .venv
+function pyrepo { & ".\.venv\Scripts\python.exe" @args }
+pyrepo -m pip install -e ".[dev,simulation]"
+```
+
+</details>
+
+<details>
+<summary><strong>Windows Git Bash</strong></summary>
+
+```bash
+py -3.13 -m venv .venv
+pyrepo() { "./.venv/Scripts/python.exe" "$@"; }
+pyrepo -m pip install -e ".[dev,simulation]"
+```
+
+</details>
+
+<details>
+<summary><strong>macOS / Linux (bash 또는 zsh)</strong></summary>
 
 ```bash
 python3.13 -m venv .venv
-source .venv/bin/activate
-python -m pip install -e ".[dev,simulation]"
-python -m module1_simulation
+pyrepo() { "./.venv/bin/python" "$@"; }
+pyrepo -m pip install -e ".[dev,simulation]"
 ```
 
-Windows에서는 `.venv\Scripts\python.exe`로 같은 명령을 실행할 수 있습니다.
-저장소 루트에서 실행하세요. 설정은 `configs/module1_demo.toml`에서 관리합니다.
+</details>
+
+정확한 기준 환경과 운영체제별 설정은
+[개발 시작 가이드](docs/development_start_guide.md)를 참고하세요.
+
+## 빠른 실행
+
+모든 명령은 저장소 루트에서 실행합니다. 먼저 위 환경 설정에서 해당 운영체제의 `pyrepo`
+함수를 정의하세요.
+
+<details open>
+<summary><strong>Windows PowerShell</strong></summary>
+
+```powershell
+# 화면 없이 Module 1 실행
+pyrepo -m module1_simulation --headless --steps 1200 --events
+
+# Panda3D 시각화
+pyrepo -m module1_simulation
+
+# Module 1~4 종단 시각화
+pyrepo scripts/visualize_end_to_end.py
+
+# 예측 사용 정책과 미사용 대조군의 종단 비교 보고서
+pyrepo -m scripts.evaluate_end_to_end --output data/generated/end_to_end_report.html
+```
+
+</details>
+
+<details>
+<summary><strong>Windows Git Bash</strong></summary>
 
 ```bash
-python -m module1_simulation --headless --steps 1200 --events
-python -m module1_simulation --manual
-python scripts/visualize_end_to_end.py
-python -m scripts.evaluate_end_to_end --output data/generated/end_to_end_report.html
-python -m module3_prediction evaluate --input <validation.csv> --output <evaluation.json> --model recent-trend
-python -m module3_prediction report --input <validation.csv> --output <evaluation.html> --model recent-trend
+# 화면 없이 Module 1 실행
+pyrepo -m module1_simulation --headless --steps 1200 --events
+
+# Panda3D 시각화
+pyrepo -m module1_simulation
+
+# Module 1~4 종단 시각화
+pyrepo scripts/visualize_end_to_end.py
+
+# 예측 사용 정책과 미사용 대조군의 종단 비교 보고서
+pyrepo -m scripts.evaluate_end_to_end --output data/generated/end_to_end_report.html
 ```
 
-Space로 일시정지/재개, R로 초기화합니다. 1/2/3은 0.5/1/2배속,
-방향키는 카메라 조절, 마우스 휠은 확대/축소, Esc는 종료입니다.
-기본 실행은 **시작할 때 손님 한 명, 이후 10초마다 한 명씩** 계속 등장시킵니다.
-출발·도착은 매번 16개 교차로에서 서로 다르게 무작위로 선택합니다.
-호출 간격과 시드는 `configs/module1_calls.toml`에서 설정합니다.
-`--call-interval 3`으로 간격을, `--seed 7`로 위치 패턴을 바꿀 수 있습니다.
-호출은 묶음으로 반복하지 않으며 시계와 차량 위치는 계속 이어집니다.
-호출 순서대로 현재 가장 가까운 빈 택시를 연결합니다. 빈 택시가 없으면 기다렸다가
-다음 택시가 비는 시점에 다시 선택합니다. 사전 지정 택시·호출 연결은 사용하지 않습니다.
-이 기준은 Module 1 운행 확인용이며 Module 4의 정식 배차 정책은 아닙니다.
-수동 모드에서는 T로 택시, C로 호출을 선택하고 Enter로 배차합니다.
-명령이 없으면 택시는 대기합니다.
-헤드리스 실행에는 `simulation` 선택 의존성과 화면이 필요하지 않습니다.
+</details>
 
-`scripts/visualize_end_to_end.py`는 수동 모드가 아니라 Module 4 자동 배차를 사용합니다.
-과거 60분 동안 9개 구역 모두에서 불규칙하게 발생한 50개 호출을 미리 처리하고,
-`t=3600`의 예측과 재배치부터 화면에 보여줍니다. `t=3620`에는 세 호출이 동시에,
-`t=3623`에는 두 호출이 추가로 발생합니다. 이 화면에서는 `Enter` 배차를 사용하지 않으며
-`R`은 과거 이력을 다시 계산한 뒤 `t=3600`부터 같은 장면을 재생합니다.
+<details>
+<summary><strong>macOS / Linux (bash 또는 zsh)</strong></summary>
 
-`scripts.evaluate_end_to_end`는 같은 합성 시나리오를 예측 사용 정책과 미사용 대조군에
-각각 실행하고 예측값·실제값·재배치 결정과 운행 지표를 HTML로 비교합니다. 이 보고서는
-통합 완료 판정표가 아닙니다. MVP 또는 기능 확장 단계의 최종 통합 검사는
-[통합 검증 체크리스트](docs/integration_validation_checklist.md)를 기준으로 별도로 수행합니다.
+```bash
+# 화면 없이 Module 1 실행
+pyrepo -m module1_simulation --headless --steps 1200 --events
+
+# Panda3D 시각화
+pyrepo -m module1_simulation
+
+# Module 1~4 종단 시각화
+pyrepo scripts/visualize_end_to_end.py
+
+# 예측 사용 정책과 미사용 대조군의 종단 비교 보고서
+pyrepo -m scripts.evaluate_end_to_end --output data/generated/end_to_end_report.html
+```
+
+</details>
+
+Module 1 화면 조작, 수동 배차, 시나리오 설정과 교통 시연은
+[Module 1 설명](docs/module1_simulation.md)을 참고하세요. 데이터 생성부터 모델 학습,
+전체 알고리즘·정책 비교까지의 명령은
+[실행·테스트 명령 모음](docs/run_and_test_commands.md)에 정리되어 있습니다.
 
 ## 테스트
 
-활성화한 가상환경에서 저장소 루트를 기준으로 실행합니다. 전체 테스트에는 모듈 단위 테스트,
-공용 계약 테스트와 Module 1~4 통합 테스트가 모두 포함됩니다.
+<details open>
+<summary><strong>Windows PowerShell</strong></summary>
+
+```powershell
+# 전체 테스트
+pyrepo -m pytest
+
+# 모듈별 단위 테스트
+pyrepo -m pytest tests/module1
+pyrepo -m pytest tests/module2
+pyrepo -m pytest tests/module3
+pyrepo -m pytest tests/module4
+
+# 공용 계약과 종단 통합 테스트
+pyrepo -m pytest tests/contracts
+pyrepo -m pytest tests/integration
+```
+
+</details>
+
+<details>
+<summary><strong>Windows Git Bash</strong></summary>
 
 ```bash
 # 전체 테스트
-python -m pytest
+pyrepo -m pytest
 
 # 모듈별 단위 테스트
-python -m pytest tests/module1
-python -m pytest tests/module2
-python -m pytest tests/module3
-python -m pytest tests/module4
+pyrepo -m pytest tests/module1
+pyrepo -m pytest tests/module2
+pyrepo -m pytest tests/module3
+pyrepo -m pytest tests/module4
 
-# 공용 계약 및 종단 통합 테스트
-python -m pytest tests/contracts
-python -m pytest tests/integration
+# 공용 계약과 종단 통합 테스트
+pyrepo -m pytest tests/contracts
+pyrepo -m pytest tests/integration
 ```
 
-가상환경을 활성화하지 않은 Windows PowerShell에서는 `python` 대신
-`.\.venv\Scripts\python.exe`를 사용합니다. 운영체제별 상세 명령과 개별 검증 명령은
-[실행·테스트 명령 모음](docs/run_and_test_commands.md)을 참고하세요.
+</details>
 
-## 구조와 현재 제한
+<details>
+<summary><strong>macOS / Linux (bash 또는 zsh)</strong></summary>
 
-`module1_simulation/`은 시뮬레이션, `module2_preprocessing/`은 데이터 처리,
-`module3_prediction/`은 예측, `module4_dispatch/`는 배차 담당 영역입니다.
-Module 2는 유한 호출 생성, 수집 누락을 구분하는 집계와 피처·타깃 생성,
-시간순 분할 및 Module 3용 CSV 출력을 제공합니다.
-[Module 2 사용법](docs/module2_preprocessing.md)을 참고하세요.
-Module 3는 Module 2 CSV를 검증하여 읽고 60분 평균 baseline과 최근 추세 보정 예측,
-MAE 비교 및 브라우저용 HTML 평가 보고서를 제공합니다.
-[Module 3 사용법](docs/module3_prediction.md)을 참고하세요. Module 4는 현재 관측으로
-FIFO·최근접 또는 전역 최소비용 배차를 계획하고 9개 구역 예측으로 탐욕 또는 최소비용 흐름
-재배치 명령을 만듭니다.
-[Module 4 사용법](docs/module4_dispatch.md)을 참고하세요.
-[Module 4 통합 인계 가이드](docs/archive/module4_integration_handoff.md)는 통합 과정의 역사 기록이며,
-당시 검증 범위와 Module 1·2 담당자의 인계 항목을 정리합니다.
-[Module 3 수요 예측 알고리즘 확장 계획](docs/archive/module3_prediction_extension_plan.md)과
-[Module 4 배차·재배치 알고리즘 확장 계획](docs/archive/module4_dispatch_extension_plan.md)은
-초기 MVP 이후 알고리즘과 비교 실험을 확장한 과정의 역사 기록입니다.
-설정은 `configs/`, 테스트는 `tests/`, 반복 가능한 개발용 실행은 `scripts/`,
-공용 명세와 계약은 `docs/`에서 관리합니다.
-`data/generated/`에서 버전 관리하는 대표 결과는 `example_` 접두사로 실제 실행 출력을
-구분하며, 목록과 갱신 원칙은 [데이터와 버전 관리 예시](data/README.md)를 따릅니다.
-발표 조건에 고정된 시나리오 보고서와 차트 생성기는 각 담당 디렉터리의 `deprecated/`로
-옮겼으며, 현재 실행·평가 진입점으로 사용하지 않습니다.
+```bash
+# 전체 테스트
+pyrepo -m pytest
 
-Module 3 학습 artifact와 Module 4 신규 전략의 종단 연결은 구현했습니다.
-Module 3 예측 알고리즘 5종×Module 4 정책 8종의 40개 조합을 5분마다 다시 예측하며 비교하는
-Module 4 보고서도 제공합니다. 발표용으로 HGB Poisson과 seed 44를 고정한 7개 시나리오·8개
-정책 비교 결과는 선별 예시로 보존합니다. 이 발표용 비교의 Test 순위는 고정된 정책의 설명용 결과이며,
+# 모듈별 단위 테스트
+pyrepo -m pytest tests/module1
+pyrepo -m pytest tests/module2
+pyrepo -m pytest tests/module3
+pyrepo -m pytest tests/module4
+
+# 공용 계약과 종단 통합 테스트
+pyrepo -m pytest tests/contracts
+pyrepo -m pytest tests/integration
+```
+
+</details>
+
+테스트 구조, 위험에 따른 검증 범위와 필수 불변 조건은
+[테스트·평가 기준](docs/testing_and_evaluation.md)을 따릅니다.
+
+## 대표 결과 예시
+
+아래 HTML 파일은 프로젝트를 실행하면 생성되는 결과물의 형식과 비교 항목을 보여주기 위해
+포함한 **예시 출력**입니다. 최신 실행 결과나 실제 환경에서 검증된 공식 성능 결과를 의미하지
+않습니다. 예시 파일은 일반 실행으로 새로 생성되는 파일과 구분할 수 있도록 파일명에
+`example_` 접두사를 사용합니다.
+
+- [Module 3 다중 시나리오 알고리즘 비교](data/generated/example_module3_scenario_comparison.html)
+- [Module 4 시나리오별 정책 비교](data/generated/example_module4_scenario_policy_comparison.html)
+- **종단 비교 예시:** [안정](data/generated/example_end_to_end_hgb_trained_stable_seed44.html),
+  [이동 핫스폿](data/generated/example_end_to_end_hgb_trained_moving_hotspot_seed44.html),
+  [급감](data/generated/example_end_to_end_hgb_trained_shock_drop_seed44.html)
+- [발표용 차트와 전체 예시 목록](data/README.md)
+
+발표 조건에 고정된 시나리오 보고서와 차트 생성기는 각 담당 디렉터리의
+`deprecated/`에 보존하며 현재 실행·평가 진입점으로 사용하지 않습니다. 일반 평가 보고서,
+전체 알고리즘·정책 비교와 종단 평가기는 활성 경로에 유지합니다.
+
+## 평가 원칙
+
 프로젝트는 하나의 정책을 모든 상황의 공식 최적 정책으로 고정하지 않습니다. 수요 시나리오와
-평가 목적에 따라 서비스 성과, 대기시간, 공차시간·거리와 재배치 비용을 함께 보고 정책을 선택합니다.
-Module 1은 `reposition` 명령의 실제 이동·상태·이벤트·시간·공차 거리 기록을 지원합니다.
-차량 충돌은 모델링하지 않습니다. 기본 설정에는 교통 조건이 없지만 별도 시연 설정에서는
-신호등 대기와 어린이보호구역 제한속도를 지원합니다. 제공된 Unity Asset 대신 기본 도형을
-사용하며 승객 보행·취소는 최종 구현 범위에서 제외했습니다.
-사용법은 [Module 1 설명](docs/module1_simulation.md), 시간·구역·명령·상태의
-임시 `0.1` 계약은 [공용 계약](docs/contracts/common_contracts.md)을 따릅니다.
-공식 총 공차시간은 모든 택시의 공차 대기시간·픽업 이동시간·재배치 이동시간을
-합산하며, 세 구성요소도 각각 분리해 기록합니다.
+평가 목적에 따라 완료 호출, 대기시간, 공차시간·거리와 재배치 비용을 함께 확인하여 정책을
+선택합니다.
+
+공식 총 공차시간은 다음과 같습니다.
+
+```text
+총 공차시간 = 모든 택시의 (idle_seconds + pickup_seconds + reposition_seconds) 합계
+```
+
+`occupied_seconds`는 승객 탑승 운행 시간이므로 공차시간에 포함하지 않으며, 총 공차시간은
+별도 분모로 나누지 않습니다. 자세한 비교 조건은
+[프로젝트 공통 명세](docs/common_project_spec.md)를 따릅니다.
+
+## 저장소 구조
+
+| 경로 | 내용 |
+|---|---|
+| `module1_simulation/` | 도시·차량·승객 시뮬레이션과 시각화 |
+| `module2_preprocessing/` | 합성 호출, 집계, 피처와 데이터셋 생성 |
+| `module3_prediction/` | 예측 알고리즘, 학습, artifact와 평가 |
+| `module4_dispatch/` | 배차·재배치 정책과 비교 실행 |
+| `scripts/` | 종단 시각화·평가와 재계획 실행기 |
+| `configs/` | 시뮬레이션과 합성 시나리오 설정 |
+| `data/` | 추적하는 소규모 대표 결과와 데이터 안내 |
+| `tests/` | 모듈·계약·통합 테스트 |
+| `docs/` | 공용 명세, 계약, 실행·평가 문서 |
+| `*/deprecated/` | 현재 실행 흐름에서 제외한 발표 전용 생성기 |
+| `docs/archive/` | 완료된 계획과 과거 인계 문서 |
+
+## 알려진 제한사항
+
+- 실제 택시 데이터가 아닌 합성 호출을 사용합니다.
+- 차량 충돌과 승객 보행·취소 생명주기는 모델링하지 않습니다.
+- 기본 설정에는 교통 조건이 없으며 별도 시연 설정에서만 신호등 대기와
+  어린이보호구역 제한속도를 제공합니다.
+- Panda3D 화면은 기본 도형을 사용하며 제공된 Unity Asset을 적용하지 않았습니다.
+- 기본 비용은 장애물 없는 3×3 도로의 Manhattan 거리입니다.
+- 현재 저장소에는 GitHub Actions workflow와 자동 배포가 없습니다.
+
+제외 기능과 deprecated·archive 분류는 이후 변경을 금지한다는 의미가 아닙니다. 프로젝트를
+다시 확장할 경우 공용 계약, 관련 모듈과 테스트를 함께 갱신해야 합니다.
+
+## 상세 문서
+
+| 문서 | 내용 |
+|---|---|
+| [프로젝트 공통 명세](docs/common_project_spec.md) | 목표, 상태, 시간, 지표와 비교 원칙 |
+| [공용 계약](docs/contracts/common_contracts.md) | 모듈 간 데이터·명령·상태 계약 |
+| [Module 1](docs/module1_simulation.md) | 시뮬레이션 실행과 조작 |
+| [Module 2](docs/module2_preprocessing.md) | 데이터 생성·전처리 |
+| [Module 3](docs/module3_prediction.md) | 예측·학습·평가 |
+| [Module 4](docs/module4_dispatch.md) | 배차·재배치 정책 |
+| [실행·테스트 명령](docs/run_and_test_commands.md) | 운영체제별 전체 명령 |
+| [테스트·평가 기준](docs/testing_and_evaluation.md) | 테스트 구조와 평가 불변 조건 |
+| [결정 기록](docs/project_decisions.md) | 확정된 기술·제품 결정과 근거 |
+| [프로젝트 일정](docs/project_schedule.md) | 초기 목표 일정과 현재 마무리 상태 |
+| [문서 아카이브](docs/archive/README.md) | 완료된 계획·인계 문서와 보관 로그 |

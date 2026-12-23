@@ -9,9 +9,14 @@
 | 해당 연도 및 학기 | 2026학년도 2학기 |
 | GitHub 저장소 | [seuchoi0531/taxi-demand-dispatch](https://github.com/seuchoi0531/taxi-demand-dispatch) |
 
-### 감사의 글
 
-멘토링과 AI Agent 사용료를 지원해 주신 것에 대해 ANCHOR 사업단에 감사드립니다.
+## 감사의 글
+
+ 
+
+- 멘토링과 AI Agent 사용료를 지원해 주신 ANCHOR 사업단에 감사드립니다.
+
+- Codyssey AI 올인원 대학연계 프로그램의 프로젝트 컨텐츠를 제공해 주신 이노베이션 아카데미에 감사드립니다.
 
 ---
 
